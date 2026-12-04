@@ -486,6 +486,8 @@ function openZumenDlg() {
     '<div class="note">図面はGoogleドライブに<b>共有なし</b>で保存され、ログインした人だけが見られます。読み込んだあと「縮尺合わせ」で、図面上の2点と実際の長さを指定します。</div>' +
     '<div class="row2"><div><label>ファイル（PDF／JPG／PNG）</label><input type="file" id="zFile" accept="application/pdf,image/jpeg,image/png"></div><div><label>図面の名前</label><input type="text" id="zName" placeholder="例: 新工場 1階"></div></div>' +
     '<div class="row2"><div><label>PDFのページ</label><select id="zPage"><option value="1">1</option></select></div><div><label>画質（長い辺のピクセル数）</label><select id="zRes"><option value="3000">標準（3000）</option><option value="4500" selected>細かい（4500）</option><option value="6000">とても細かい（6000・重い）</option></select></div></div>' +
+    '<label>図面の縮尺（PDFのみ）</label><select id="zScale"><option value="">分からない → 読み込み後に「縮尺合わせ」をする</option><option value="50">1/50</option><option value="100">1/100</option><option value="200">1/200</option><option value="300">1/300</option><option value="500">1/500</option></select>' +
+    '<div class="note">PDFが原寸（印刷すると図面どおりの縮尺）で作られている場合だけ選んでください。縮小コピーやスキャンのPDFは「分からない」にして縮尺合わせをします。</div>' +
     '<div id="zPrev" style="margin-top:8px;max-height:220px;overflow:auto;border:1px solid var(--line);display:none"></div>',
     onOpen: (ov, close) => {
       let pdf = null, file = null;
@@ -512,7 +514,9 @@ function openZumenDlg() {
         try {
           const c = await renderSource(file, pdf, +ov.querySelector('#zPage').value, +ov.querySelector('#zRes').value);
           const name = ov.querySelector('#zName').value.trim() || file.name;
-          const j = await api({ action: 'uploadZumen', name, dataUrl: canvasToJpeg(c), px_w: c.width, px_h: c.height }, 180000);
+          const den = Number(ov.querySelector('#zScale').value) || 0;
+          const mmpp0 = pdf && den && c._paperMmPerPx ? c._paperMmPerPx * den : 0;
+          const j = await api({ action: 'uploadZumen', name, dataUrl: canvasToJpeg(c), px_w: c.width, px_h: c.height, mm_per_px: mmpp0 || '' }, 180000);
           if (!j.ok) throw new Error(j.error);
           await loadAll();
           close(false);
@@ -520,7 +524,8 @@ function openZumenDlg() {
           const use = st.plan && st.plan.zumen_id === j.zumen_id;
           if (!use && await confirmDlg('図面を保存しました', 'いま開いている案の下にこの図面を敷きますか？', '敷く')) { st.plan.zumen_id = j.zumen_id; setDirty(true); }
           await afterPlanChange();
-          if (st.plan.zumen_id === j.zumen_id) startCalib();
+          if (st.plan.zumen_id === j.zumen_id && !mmpp0) startCalib();
+          else if (mmpp0) toast('縮尺 1/' + den + ' で設定しました（図面全体 ' + fmtMM(c.width * mmpp0) + ' × ' + fmtMM(c.height * mmpp0) + '）。ずれていたら「図面の管理」→「縮尺合わせ」で直せます', 8000);
         } catch (e) { toast('保存できませんでした: ' + (e.message || e), 7000); up.disabled = false; up.textContent = 'この図面を保存'; }
       };
       ov.querySelector('.acts').prepend(up);
@@ -552,6 +557,7 @@ async function renderSource(file, pdf, page, longSide) {
     c.width = Math.round(vp.width); c.height = Math.round(vp.height);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: g, viewport: vp }).promise;
+    c._paperMmPerPx = (v1.width / c.width) * 25.4 / 72; // 用紙上の1ピクセルの長さ(mm)
     return c;
   }
   const url = URL.createObjectURL(file);
