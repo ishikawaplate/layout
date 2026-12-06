@@ -146,6 +146,7 @@ table.t td button{white-space:nowrap}
     <span class="dirty hidden" id="dirty">● 未保存の変更あり</span>
     <span class="sp"></span>
     <button class="ghost sm" id="bCmp">案を比較</button>
+    <button class="ghost sm" id="bCheck" title="旧（現状）と新しいレイアウトを比べて、置き忘れ・新規導入を一覧にする">漏れチェック</button>
     <button class="ghost sm" id="bPrint">印刷・PDF</button>
     <button class="ghost sm" id="bZumen" title="この案に並べる工場（図面）を選ぶ">工場の図面</button>
     <button class="ghost sm" id="bEq">設備マスタ</button>
@@ -1557,6 +1558,89 @@ $('cmpClose').onclick = () => $('cmp').classList.add('hidden');
   el.addEventListener('pointermove', e => { if (!pd) return; cmp.v.x = pd.x - (e.clientX - pd.sx) / cmp.v.s; cmp.v.y = pd.y - (e.clientY - pd.sy) / cmp.v.s; const r = el.getBoundingClientRect(); const vb = cmp.v.x + ' ' + cmp.v.y + ' ' + r.width / cmp.v.s + ' ' + r.height / cmp.v.s; $('svgA').setAttribute('viewBox', vb); $('svgB').setAttribute('viewBox', vb); });
   el.addEventListener('pointerup', () => { pd = null; });
 });
+
+/* ================= 漏れチェック（旧と新の案を比べる） ================= */
+// 設備（種類＝設備）だけを対象に、①旧にあって新にないもの（置き忘れ）②新にあって旧にないもの（新規導入）を一覧にする。
+// 同じ設備の判定: (1) コピーで引き継いだ同じ設備 (2) 同じ設備マスタ (3) 同じ名前・同じ大きさ（縦横どちらでも）の順に、1台ずつ組にする
+const DISCARD_RE = /廃棄|処分|売却|撤去|不要/;
+const nmKey = n => String(n || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+function matchPlans(A, B) {
+  const ea = (A.items || []).filter(i => i.kind === 'eq'), eb = (B.items || []).filter(i => i.kind === 'eq');
+  const usedB = new Set(), pairs = []; let rest = [];
+  const bById = new Map(eb.map(i => [i.id, i]));
+  ea.forEach(a => { const b = bById.get(a.id); if (b) { usedB.add(b); pairs.push([a, b]); } else rest.push(a); });
+  const pass = keyf => {
+    const pool = new Map();
+    eb.forEach(b => { if (usedB.has(b)) return; const k = keyf(b); if (!k) return; if (!pool.has(k)) pool.set(k, []); pool.get(k).push(b); });
+    rest = rest.filter(a => { const k = keyf(a), arr = k && pool.get(k); if (!arr || !arr.length) return true; const b = arr.shift(); usedB.add(b); pairs.push([a, b]); return false; });
+  };
+  pass(i => i.eq_id ? 'E:' + i.eq_id : null);
+  pass(i => 'N:' + nmKey(i.name) + '|' + [Math.round(i.w), Math.round(i.d)].sort((x, y) => x - y).join('x'));
+  return { pairs, miss: rest, add: eb.filter(b => !usedB.has(b)), na: ea.length, nb: eb.length };
+}
+function checkResult(A, B) {
+  const m = matchPlans(A.data, B.data);
+  const fa = i => sheetName(sheetAt(i.x, i.y, A.data)), fb = i => sheetName(sheetAt(i.x, i.y, B.data));
+  const discard = m.miss.filter(i => DISCARD_RE.test(i.note || '')), miss = m.miss.filter(i => !DISCARD_RE.test(i.note || ''));
+  const moved = m.pairs.map(([a, b]) => ({ a, b, f1: fa(a), f2: fb(b) })).filter(x => x.f1 !== x.f2);
+  return { m, miss, discard, add: m.add, moved, fa, fb };
+}
+$('bCheck').onclick = openCheckDlg;
+async function openCheckDlg() {
+  const L = cmpPlans();
+  if (L.length < 2) { toast('比べるには案が2つ以上必要です。現状の案を保存したあと「＋新しい案」でコピーを作ってください', 7000); return; }
+  const cur = L.find(p => p.cur) || L[L.length - 1];
+  const old = L.find(p => p !== cur && /現状|旧/.test(p.name)) || L.find(p => p !== cur);
+  const opts = sel => L.map(p => '<option value="' + esc(p.key) + '"' + (p.key === sel ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  let tsv = '';
+  await dlg({ title: '漏れチェック（旧と新のレイアウトを比べる）', wide: true, html:
+    '<div class="row2"><div><label>旧（現状）のレイアウト</label><select id="ckA">' + opts(old.key) + '</select></div><div><label>新しいレイアウト</label><select id="ckB">' + opts(cur.key) + '</select></div></div>' +
+    '<div class="note" style="margin-top:4px">対象は「設備」だけです（壁・柱・区画は数えません）。コピーで引き継いだ設備・同じ設備マスタ・同じ名前と大きさのものを「同じ設備」として1台ずつ組にします。' +
+    '旧の設備のメモに「廃棄」「処分」「売却」「撤去」「不要」と書くと、置き忘れから外して別に表示します。行をクリックすると、その設備の場所を表示します（その案を開いているとき）。</div>' +
+    '<div id="ckOut" style="margin-top:10px;max-height:58vh;overflow:auto"></div>',
+    onOpen: (ov, close) => {
+      const draw = () => {
+        const A = L.find(p => p.key === ov.querySelector('#ckA').value), B = L.find(p => p.key === ov.querySelector('#ckB').value);
+        if (A === B) { ov.querySelector('#ckOut').innerHTML = '<p class="note">違う案を選んでください。</p>'; return; }
+        const r = checkResult(A, B);
+        // 同じ名前・大きさ・工場をまとめる
+        const group = (list, f) => { const g = new Map(); list.forEach(i => { const k = f(i) + '|' + i.name + '|' + r1(i.w) + '×' + r1(i.d); if (!g.has(k)) g.set(k, { f: f(i), name: i.name, size: r1(i.w) + '×' + r1(i.d), items: [] }); g.get(k).items.push(i); }); return [...g.values()].sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : a.name < b.name ? -1 : 1); };
+        const tbl = (rows, key, head, color) => rows.length ? '<table class="t"><tr><th>' + head + '</th><th>設備</th><th>幅×奥行き(mm)</th><th>台数</th><th>メモ</th></tr>' +
+          rows.map(x => '<tr class="ckRow" data-pk="' + esc(key) + '" data-id="' + esc(x.items[0].id) + '" style="cursor:pointer"><td>' + esc(x.f) + '</td><td style="color:' + color + ';font-weight:bold">' + esc(x.name) + '</td><td>' + x.size + '</td><td class="n">' + x.items.length + '</td><td>' + esc([...new Set(x.items.map(i => i.note).filter(Boolean))].join('、')) + '</td></tr>').join('') + '</table>'
+          : '<p class="note">ありません。</p>';
+        const gm = group(r.miss, r.fa), gd = group(r.discard, r.fa), ga = group(r.add, r.fb);
+        const mv = new Map(); r.moved.forEach(x => { const k = x.f1 + '→' + x.f2 + '|' + x.b.name; if (!mv.has(k)) mv.set(k, { f1: x.f1, f2: x.f2, name: x.b.name, n: 0, id: x.b.id }); mv.get(k).n++; });
+        const mvRows = [...mv.values()].sort((a, b) => (a.f1 + a.f2) < (b.f1 + b.f2) ? -1 : 1);
+        ov.querySelector('#ckOut').innerHTML =
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+          [['旧の設備', r.m.na + '台', '#374151'], ['新の設備', r.m.nb + '台', '#374151'], ['① 置き忘れ', r.miss.length + '台', r.miss.length ? '#dc2626' : '#059669'], ['② 新規導入', r.add.length + '台', '#2563eb'], ['工場を移る', r.moved.length + '台', '#b45309'], ['廃棄・処分予定', r.discard.length + '台', '#6b7280']]
+            .map(([a, b, c]) => '<div style="border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-width:110px"><div class="note">' + a + '</div><div style="font-size:18px;font-weight:bold;color:' + c + '">' + b + '</div></div>').join('') + '</div>' +
+          '<h2 style="margin-top:6px;color:#dc2626">① 旧にあって新にない設備（置き忘れ） ' + r.miss.length + '台</h2>' + tbl(gm, A.key, '旧の場所', '#dc2626') +
+          '<h2 style="margin-top:14px;color:#2563eb">② 旧になくて新にある設備（新規導入） ' + r.add.length + '台</h2>' + tbl(ga, B.key, '新の場所', '#2563eb') +
+          '<h2 style="margin-top:14px;color:#b45309">参考：工場を移る設備 ' + r.moved.length + '台</h2>' +
+          (mvRows.length ? '<table class="t"><tr><th>移動</th><th>設備</th><th>台数</th></tr>' + mvRows.map(x => '<tr class="ckRow" data-pk="' + esc(B.key) + '" data-id="' + esc(x.id) + '" style="cursor:pointer"><td>' + esc(x.f1) + ' → ' + esc(x.f2) + '</td><td>' + esc(x.name) + '</td><td class="n">' + x.n + '</td></tr>').join('') + '</table>' : '<p class="note">ありません。</p>') +
+          (gd.length ? '<h2 style="margin-top:14px;color:#6b7280">参考：廃棄・処分予定（旧のメモに記載） ' + r.discard.length + '台</h2>' + tbl(gd, A.key, '旧の場所', '#6b7280') : '');
+        const line = (kind, f, x) => [kind, f, x.name, x.size, x.items.length, [...new Set(x.items.map(i => i.note).filter(Boolean))].join('、')].join('\t');
+        tsv = ['区分\t場所\t設備\t幅×奥行き(mm)\t台数\tメモ'].concat(gm.map(x => line('置き忘れ（旧の場所）', x.f, x)), ga.map(x => line('新規導入（新の場所）', x.f, x)),
+          mvRows.map(x => ['工場を移る', x.f1 + '→' + x.f2, x.name, '', x.n, ''].join('\t')), gd.map(x => line('廃棄・処分予定', x.f, x))).join('\n');
+      };
+      ov.querySelector('#ckA').onchange = draw; ov.querySelector('#ckB').onchange = draw;
+      ov.querySelector('#ckOut').addEventListener('click', e => {
+        const tr = e.target.closest('.ckRow'); if (!tr) return;
+        const myKey = st.plan.plan_id || '__cur';
+        if (tr.dataset.pk !== myKey) { toast('この設備は別の案にあります。その案を開いてから、もう一度「漏れチェック」で行をクリックしてください', 6000); return; }
+        const it = st.plan.data.items.find(i => i.id === tr.dataset.id); if (!it) return;
+        close(false); st.sel = { type: 'item', id: it.id };
+        const a = aabb(it), mg = 6000; fitBounds({ minx: a.minx - mg, miny: a.miny - mg, maxx: a.maxx + mg, maxy: a.maxy + mg }, true);
+        renderAll();
+      });
+      const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'ghost'; cp.textContent = '一覧をコピー（Excelに貼り付け）';
+      cp.onclick = async () => { try { await navigator.clipboard.writeText(tsv); toast('コピーしました。Excelに貼り付けできます'); } catch (e) { const t = document.createElement('textarea'); t.value = tsv; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); toast('コピーしました'); } };
+      ov.querySelector('.acts').prepend(cp);
+      draw();
+    },
+    buttons: [{ label: '閉じる', value: false }] });
+}
 
 /* ================= 印刷 ================= */
 $('bPrint').onclick = () => openPrintDlg(false);
