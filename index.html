@@ -549,16 +549,29 @@ function sheetTitles(sheets, fs) {
   return sheets.map(sh => { const r = shRect(sh); return r ? '<text x="' + (r.x + fs * 0.5) + '" y="' + (r.y + fs * 1.3) + '" font-size="' + fs + '" fill="#5b21b6" stroke="#fff" stroke-width="' + fs * 0.15 + '" paint-order="stroke" style="font-weight:bold;pointer-events:none">' + esc(sheetName(sh)) + '</text>' : ''; }).join('');
 }
 const SHEET_GAP = 8000;
-// 工場を横一列に並べる（「〇〇2階」は同じ工場の1階の下に置く）
+// 工場の並べ方（実際の配置）:        第2
+//                        第4 第3 第1 事務所棟
+// [名前に含む文字, 列, 段（0=下の段、-1=上の段）]。「〇〇2階」は同じ工場の1階の下に置く。表にない図面は右に並べる
+const SITE_ORDER = [[/第4工場/, 0, 0], [/第3工場/, 1, 0], [/第1工場/, 2, 0], [/事務所/, 3, 0], [/第2工場/, 3, -1]];
 function arrangeSheets(sheets) {
-  let cx = 0; const placed = []; const fl = n => /^(.*?)(\d+)階/.exec(n || '');
-  sheets.forEach(sh => {
-    const z = zById(sh.zid), c = zCrop(sh.zid); if (!z || !c) return;
-    const m = fl(z.name);
-    const base = m && m[2] !== '1' ? placed.find(p => { const q = fl(zById(p.zid).name); return q && q[1] === m[1] && q[2] === '1'; }) : null;
-    if (base) { const br = shRect(base); sh.x = Math.round((br.x - c.x) / 1000) * 1000; sh.y = Math.round((br.y + br.h + SHEET_GAP - c.y) / 1000) * 1000; }
-    else { sh.x = Math.round((cx - c.x) / 1000) * 1000; sh.y = Math.round(-c.y / 1000) * 1000; cx = sh.x + c.x + c.w + SHEET_GAP; }
-    placed.push(sh);
+  const R = v => Math.round(v / 1000) * 1000, fl = n => /^(.*?)(\d+)階/.exec(n || '');
+  const info = sheets.map((sh, i) => {
+    const z = zById(sh.zid), c = zCrop(sh.zid); if (!z || !c) return null;
+    const m = fl(z.name), k = SITE_ORDER.findIndex(o => o[0].test(z.name));
+    return { sh, c, m, upper: !!(m && m[2] !== '1'), col: k >= 0 ? SITE_ORDER[k][1] : 100 + i, row: k >= 0 ? SITE_ORDER[k][2] : 0 };
+  }).filter(Boolean);
+  let cx = 0; const colX = {};
+  info.filter(o => !o.upper && o.row === 0).sort((a, b) => a.col - b.col).forEach(o => {
+    colX[o.col] = cx; o.sh.x = R(cx - o.c.x); o.sh.y = R(-o.c.y); cx = o.sh.x + o.c.x + o.c.w + SHEET_GAP;
+  });
+  info.filter(o => !o.upper && o.row < 0).sort((a, b) => a.col - b.col).forEach(o => {
+    let x0 = colX[o.col]; if (x0 == null) { x0 = cx; colX[o.col] = cx; }
+    o.sh.x = R(x0 - o.c.x); o.sh.y = R(-SHEET_GAP - o.c.h - o.c.y);
+  });
+  info.filter(o => o.upper).forEach(o => {
+    const b = info.find(p => !p.upper && p.m && p.m[1] === o.m[1]);
+    if (b) { const br = shRect(b.sh); o.sh.x = R(br.x - o.c.x); o.sh.y = R(br.y + br.h + SHEET_GAP - o.c.y); }
+    else { o.sh.x = R(cx - o.c.x); o.sh.y = R(-o.c.y); cx = o.sh.x + o.c.x + o.c.w + SHEET_GAP; }
   });
 }
 function sheetMembers(sh) {
@@ -594,7 +607,7 @@ async function openSheetDlg() {
   const ok = await dlg({ title: 'この案に並べる工場（図面）', wide: true, html:
     '<div class="note">チェックした工場の図面を並べて表示します。外しても、その工場に置いた設備は消えません（「工場の外」に残ります）。</div>' +
     (D.zumens.length ? '<table class="t" style="margin-top:8px"><tr><th></th><th>図面</th><th>用紙の大きさ（実寸）</th><th>最終更新</th></tr>' + D.zumens.map(z => '<tr><td><input type="checkbox" class="shc" value="' + esc(z.zumen_id) + '"' + (cur.has(z.zumen_id) ? ' checked' : '') + ' style="width:auto"></td><td>' + esc(z.name) + '</td><td>' + fmtMM(z.px_w * mmpp(z)) + ' × ' + fmtMM(z.px_h * mmpp(z)) + '</td><td>' + esc(z.updated_by || z.created_by || '') + ' ' + esc((z.updated_at || z.created_at || '').slice(5, 16)) + '</td></tr>').join('') + '</table>' : '<p class="note">まだ図面がありません。</p>') +
-    '<label style="color:var(--text);font-size:13px;margin-top:10px"><input type="checkbox" id="shArr" style="width:auto"> 工場を横一列に並べ直す（置いた設備も工場と一緒に動きます）</label>' +
+    '<label style="color:var(--text);font-size:13px;margin-top:10px"><input type="checkbox" id="shArr" style="width:auto"> 工場を実際の配置どおりに並べ直す（第4・第3・第1・事務所棟を横に、第2はその上。置いた設備も工場と一緒に動きます）</label>' +
     '<div class="note">工場の位置は、図面の上の<b style="color:var(--main)">紫の名札</b>をドラッグしても動かせます（設備も一緒に動きます）。</div>' +
     '<div class="note" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 10px;margin-top:10px">図面そのものの読み込み・描き直し・名前の変更・削除は<b>管理者だけ</b>ができます → <a href="admin.html" target="_blank">図面の編集（管理者用）</a></div>',
     buttons: [{ label: 'キャンセル', value: false }, { label: '反映', value: true, primary: true, check: ov => { v = { zids: [...ov.querySelectorAll('.shc:checked')].map(i => i.value), arr: ov.querySelector('#shArr').checked }; return true; } }] });
@@ -1149,10 +1162,12 @@ function renderLabels() {
       '<text x="' + (r.x + 9 / s) + '" y="' + (r.y - 3 / s - h * 0.3) + '" font-size="' + fs + '" fill="#fff" style="font-weight:bold;pointer-events:none">' + esc(nm) + '</text></g>';
   }).join('');
 }
+// 工場ボタン・数字キーの順番（左から、同じ列なら上から）
+function tabSheets() { return sheetsOf(st.plan.data).slice().sort((a, b) => { const A = shRect(a), B = shRect(b); return Math.abs(A.x - B.x) > 3000 ? A.x - B.x : A.y - B.y; }); }
 // 上の工場ボタン（いま見ている工場を色付き）
 function renderTabs() {
   if (!st.plan) return;
-  const shs = sheetsOf(st.plan.data); const sz = svgSize(); const c = viewCenter();
+  const shs = tabSheets(); const sz = svgSize(); const c = viewCenter();
   const cur = sheetAt(c.x, c.y); const r = cur && shRect(cur);
   const onZ = r && sz.w / st.view.s < r.w * 2.2 && sz.h / st.view.s < r.h * 3 ? cur.zid : '';
   const key = shs.map(x => x.zid + sheetName(x)).join() + '|' + onZ;
@@ -1452,7 +1467,7 @@ document.addEventListener('keydown', e => {
   if (k === 'd' || k === 'D') return setTool('dim');
   if (k === 't' || k === 'T') return setTool('text');
   if (k === 'f' || k === 'F') return fitView(true);
-  if (/^[0-9]$/.test(k) && st.plan) { const i = +k; if (!i) fitView(true); else { const sh = sheetsOf(st.plan.data)[i - 1]; if (sh) fitSheet(sh.zid); } return; }
+  if (/^[0-9]$/.test(k) && st.plan) { const i = +k; if (!i) fitView(true); else { const sh = tabSheets()[i - 1]; if (sh) fitSheet(sh.zid); } return; }
   const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (mv) {
     const it = selItem(); if (!it) return; e.preventDefault();
