@@ -599,7 +599,7 @@ function renderEqList() {
   const q = $('eqSearch').value.trim().toLowerCase();
   const arr = D.equipments.filter(e => !q || (e.name + ' ' + e.category).toLowerCase().includes(q));
   const cnt = {}; (st.plan ? st.plan.data.items : []).forEach(i => { if (i.eq_id) cnt[i.eq_id] = (cnt[i.eq_id] || 0) + 1; });
-  $('eqList').innerHTML = arr.length ? arr.map(e => '<div class="eq" data-eq="' + esc(e.eq_id) + '" title="' + esc(e.note) + '"><span class="sw" style="background:' + safeColor(e.color, '#a78bfa') + '"></span><span class="nm">' + esc(e.name) + (cnt[e.eq_id] ? ' <small style="color:var(--main)">×' + cnt[e.eq_id] + '</small>' : '') + '</span><span class="sz">' + e.w + '×' + e.d + '</span></div>').join('')
+  $('eqList').innerHTML = arr.length ? arr.map(e => '<div class="eq" data-eq="' + esc(e.eq_id) + '" title="' + esc(e.note) + '"><span class="sw" style="background:' + safeColor(e.color, '#a78bfa') + '"></span><span class="nm">' + esc(e.name) + (cnt[e.eq_id] ? ' <small style="color:var(--main)">×' + cnt[e.eq_id] + '</small>' : '') + '</span><span class="sz">' + (e.shape ? '<b style="color:var(--main)" title="DXFの形あり">形</b> ' : '') + e.w + '×' + e.d + '</span></div>').join('')
     : '<div class="note">' + (D.equipments.length ? '見つかりません' : '設備マスタが空です。「マスタ」から登録・Excel貼り付けできます。') + '</div>';
 }
 $('eqSearch').oninput = renderEqList;
@@ -625,11 +625,12 @@ $('left').addEventListener('click', e => {
 $('bEq').onclick = $('bEq2').onclick = openEqDlg;
 function openEqDlg() {
   const rows = D.equipments.map(e => ({ ...e }));
-  const rowHtml = (e, i) => '<tr data-i="' + i + '"><td><input data-k="name" value="' + esc(e.name) + '"></td><td><input data-k="category" value="' + esc(e.category) + '"></td><td><input data-k="w" type="number" value="' + esc(e.w) + '"></td><td><input data-k="d" type="number" value="' + esc(e.d) + '"></td><td><input data-k="h" type="number" value="' + esc(e.h || '') + '"></td><td><input data-k="color" type="color" value="' + safeColor(e.color, PALETTE[i % PALETTE.length]) + '" style="width:36px;padding:0"></td><td><input data-k="note" value="' + esc(e.note) + '"></td><td>' + (e.eq_id ? '<button type="button" class="danger sm" data-hide="' + esc(e.eq_id) + '">削除</button>' : '<button type="button" class="ghost sm" data-rm="' + i + '">取消</button>') + '</td></tr>';
+  const rowHtml = (e, i) => '<tr data-i="' + i + '"><td><input data-k="name" value="' + esc(e.name) + '"></td><td><input data-k="category" value="' + esc(e.category) + '"></td><td><input data-k="w" type="number" value="' + esc(e.w) + '"></td><td><input data-k="d" type="number" value="' + esc(e.d) + '"></td><td><input data-k="h" type="number" value="' + esc(e.h || '') + '"></td><td><input data-k="color" type="color" value="' + safeColor(e.color, PALETTE[i % PALETTE.length]) + '" style="width:36px;padding:0"></td><td><input data-k="note" value="' + esc(e.note) + '"></td><td style="white-space:nowrap"><button type="button" class="ghost sm" data-dxf="' + i + '" title="DXFから形を取り込む">' + (e.shape ? '形あり' : 'DXF') + '</button></td><td>' + (e.eq_id ? '<button type="button" class="danger sm" data-hide="' + esc(e.eq_id) + '">削除</button>' : '<button type="button" class="ghost sm" data-rm="' + i + '">取消</button>') + '</td></tr>';
   dlg({ title: '設備マスタ', wide: true, html:
     '<div class="note">大きさはすべて <b>mm</b>（幅＝横、奥行き＝縦。回転は配置後に行います）。編集したら「マスタを保存」を押してください。すでに配置した設備の大きさは変わりません（配置した設備は右の詳細で変更）。</div>' +
-    '<div style="max-height:46vh;overflow:auto;margin-top:8px"><table class="t" id="eqT"><thead><tr><th style="width:24%">名前</th><th style="width:12%">分類</th><th>幅</th><th>奥行き</th><th>高さ</th><th>色</th><th>備考</th><th></th></tr></thead><tbody></tbody></table></div>' +
-    '<div class="btns"><button type="button" class="ghost sm" id="eqAdd">＋1行追加</button></div>' +
+    '<div style="max-height:46vh;overflow:auto;margin-top:8px"><table class="t" id="eqT"><thead><tr><th style="width:24%">名前</th><th style="width:12%">分類</th><th>幅</th><th>奥行き</th><th>高さ</th><th>色</th><th>備考</th><th>形</th><th></th></tr></thead><tbody></tbody></table></div>' +
+    '<div class="btns"><button type="button" class="ghost sm" id="eqAdd">＋1行追加</button><button type="button" class="ghost sm" id="eqDxf">＋DXFから機械を追加</button></div>' +
+    '<div class="note">「DXF」ボタン：機械メーカーのフロアスペース図などのDXFから、上から見た形を取り込みます（大きさも自動で入ります）。</div>' +
     '<h2 style="margin-top:16px">Excelから貼り付け</h2>' +
     '<div class="note">Excelで「名前・幅・奥行き」（任意で「高さ・分類・備考」）の列を範囲選択してコピーし、下の枠に貼り付けて「取り込む」。1行目が見出しでもかまいません。</div>' +
     '<div class="row3"><div><label>列の並び</label><select id="pxOrder"><option value="n,w,d,h,c,o">名前,幅,奥行き,高さ,分類,備考</option><option value="n,c,w,d,h,o">名前,分類,幅,奥行き,高さ,備考</option><option value="c,n,w,d,h,o">分類,名前,幅,奥行き,高さ,備考</option></select></div><div><label>数字の単位</label><select id="pxUnit"><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option></select></div><div></div></div>' +
@@ -641,7 +642,17 @@ function openEqDlg() {
       const pull = () => tb.querySelectorAll('tr').forEach(tr => { const r = rows[+tr.dataset.i]; tr.querySelectorAll('input').forEach(inp => { const k = inp.dataset.k; r[k] = (k === 'w' || k === 'd' || k === 'h') ? Number(inp.value) || 0 : inp.value; }); });
       draw();
       ov.querySelector('#eqAdd').onclick = () => { pull(); rows.push({ name: '', category: '', w: 1000, d: 1000, h: 0, color: PALETTE[rows.length % PALETTE.length], note: '' }); draw(); tb.lastChild.querySelector('input').focus(); };
+      const fromDxf = async idx => {
+        pull();
+        const r = await openDxfDlg(idx != null ? rows[idx].name : '');
+        if (!r) return;
+        if (idx == null) { rows.push({ name: r.name || '機械', category: '', w: r.w, d: r.d, h: 0, color: PALETTE[rows.length % PALETTE.length], note: '', shape: r.shape }); }
+        else { Object.assign(rows[idx], { w: r.w, d: r.d, shape: r.shape }); if (r.name && !rows[idx].name) rows[idx].name = r.name; }
+        draw(); toast('形を取り込みました（' + r.w + '×' + r.d + 'mm）。「マスタを保存」で確定します。', 6000);
+      };
+      ov.querySelector('#eqDxf').onclick = () => fromDxf(null);
       tb.addEventListener('click', async e => {
+        const dx = e.target.closest('[data-dxf]'); if (dx) { fromDxf(+dx.dataset.dxf); return; }
         const rm = e.target.closest('[data-rm]'); if (rm) { pull(); rows.splice(+rm.dataset.rm, 1); draw(); return; }
         const hd = e.target.closest('[data-hide]'); if (!hd) return;
         const eq = D.equipments.find(x => x.eq_id === hd.dataset.hide);
@@ -672,7 +683,7 @@ function openEqDlg() {
         pull();
         const bad = rows.filter(r => !r.name.trim() || !(r.w > 0) || !(r.d > 0));
         if (bad.length) { toast('名前・幅・奥行きが空の行があります（' + bad.length + '行）'); return; }
-        const changed = rows.filter(r => { if (!r.eq_id) return true; const o = D.equipments.find(x => x.eq_id === r.eq_id); return !o || ['name', 'category', 'w', 'd', 'h', 'color', 'note'].some(k => String(o[k] || '') !== String(r[k] || '')); });
+        const changed = rows.filter(r => { if (!r.eq_id) return true; const o = D.equipments.find(x => x.eq_id === r.eq_id); return !o || ['name', 'category', 'w', 'd', 'h', 'color', 'note', 'shape'].some(k => String(o[k] || '') !== String(r[k] || '')); });
         if (!changed.length) { close(false); return; }
         sv.disabled = true; sv.textContent = '保存中…';
         try { const j = await api({ action: 'saveEquipments', items: changed }); if (!j.ok) throw new Error(j.error); await loadAll(); renderEqList(); close(false); toast(changed.length + '件を保存しました'); }
@@ -682,6 +693,304 @@ function openEqDlg() {
     },
     buttons: [{ label: '閉じる', value: false }] });
 }
+
+/* ================= DXF取り込み（機械の俯瞰図） ================= */
+// DXF(ASCII)を読み、線・円・円弧・ポリライン・楕円・スプライン・ブロック参照を取り出す。
+// 返り値: { ents:[{layer, lt, kind, d(SVGパス:DXF座標), bb:{minx,miny,maxx,maxy}}], layers:{name:{color,lt}}, units }
+function parseDxf(text) {
+  const L = text.split(/\r?\n/);
+  const pairs = [];
+  for (let i = 0; i + 1 < L.length; i += 2) pairs.push([parseInt(L[i].trim(), 10), L[i + 1]]);
+  const layers = {}, blocks = {}, hdr = {};
+  let i = 0;
+  const readEntity = () => { // pairs[i] は [0, TYPE]
+    const type = pairs[i][1].trim(); const g = []; i++;
+    while (i < pairs.length && pairs[i][0] !== 0) { g.push(pairs[i]); i++; }
+    return { type, g };
+  };
+  const val = (g, code, def) => { const p = g.find(x => x[0] === code); return p ? p[1] : def; };
+  const num = (g, code, def) => { const v = val(g, code); return v == null ? (def == null ? 0 : def) : parseFloat(v); };
+  const all = (g, code) => g.filter(x => x[0] === code).map(x => parseFloat(x[1]));
+  const raw = [];
+  let section = '', curBlock = null;
+  while (i < pairs.length) {
+    const [c, v0] = pairs[i]; const v = String(v0).trim();
+    if (c === 0 && v === 'SECTION') { section = (pairs[i + 1] || [])[1] ? pairs[i + 1][1].trim() : ''; i += 2; continue; }
+    if (c === 0 && v === 'ENDSEC') { section = ''; i++; continue; }
+    if (section === 'HEADER') {
+      if (c === 9) { const k = v; i++; const g = []; while (i < pairs.length && pairs[i][0] !== 9 && pairs[i][0] !== 0) { g.push(pairs[i]); i++; } hdr[k] = g; continue; }
+      i++; continue;
+    }
+    if (section === 'TABLES' && c === 0 && v === 'LAYER') {
+      const e = readEntity(); const name = val(e.g, 2, '');
+      if (name) layers[name] = { color: Math.abs(num(e.g, 62, 7)), lt: String(val(e.g, 6, 'CONTINUOUS')).trim().toUpperCase() };
+      continue;
+    }
+    if (section === 'BLOCKS' && c === 0) {
+      if (v === 'BLOCK') { const e = readEntity(); curBlock = { name: String(val(e.g, 2, '')).trim(), bx: num(e.g, 10), by: num(e.g, 20), ents: [] }; blocks[curBlock.name] = curBlock; continue; }
+      if (v === 'ENDBLK') { curBlock = null; readEntity(); continue; }
+      const e = readEntity(); if (curBlock) curBlock.ents.push(e); continue;
+    }
+    if (section === 'ENTITIES' && c === 0) { raw.push(readEntity()); continue; }
+    i++;
+  }
+  const units = hdr.$INSUNITS ? parseInt(hdr.$INSUNITS[0][1], 10) : 0;
+
+  // ---- 図形 → 点列・SVGパス ----
+  const out = [];
+  const fmt = n => String(Math.round(n * 10) / 10);
+  // 変換 T: (x,y) -> (x',y')（ブロック参照の入れ子に対応）
+  const ID = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const mul = (m, n) => ({ a: m.a * n.a + m.c * n.b, b: m.b * n.a + m.d * n.b, c: m.a * n.c + m.c * n.d, d: m.b * n.c + m.d * n.d, e: m.a * n.e + m.c * n.f + m.e, f: m.b * n.e + m.d * n.f + m.f });
+  const ap = (m, x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+  const push = (layer, lt, pts, closed, kind) => {
+    if (pts.length < 2) return;
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    pts.forEach(([x, y]) => { if (x < minx) minx = x; if (y < miny) miny = y; if (x > maxx) maxx = x; if (y > maxy) maxy = y; });
+    out.push({ layer, lt, kind, pts, closed, bb: { minx, miny, maxx, maxy } });
+  };
+  const arcPts = (cx, cy, r, a1, a2) => { // 度・反時計回り
+    let s = a1 * Math.PI / 180, e = a2 * Math.PI / 180; while (e <= s) e += Math.PI * 2;
+    const n = Math.max(4, Math.ceil((e - s) / (Math.PI / 18)));
+    const p = []; for (let k = 0; k <= n; k++) { const t = s + (e - s) * k / n; p.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+    return p;
+  };
+  const bulgePts = (x1, y1, x2, y2, b) => {
+    if (!b) return [[x2, y2]];
+    const th = 4 * Math.atan(b), dx = x2 - x1, dy = y2 - y1, ch = Math.hypot(dx, dy); if (ch < 1e-9) return [[x2, y2]];
+    const r = ch / (2 * Math.sin(th / 2)); const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const h = r * Math.cos(th / 2); const nx = -dy / ch, ny = dx / ch;
+    const cx = mx + nx * h, cy = my + ny * h;
+    const a1 = Math.atan2(y1 - cy, x1 - cx), a2 = Math.atan2(y2 - cy, x2 - cx);
+    let s = a1, e = a2; if (b > 0) { while (e <= s) e += Math.PI * 2; } else { while (e >= s) e -= Math.PI * 2; }
+    const n = Math.max(2, Math.ceil(Math.abs(e - s) / (Math.PI / 18))); const p = [];
+    for (let k = 1; k <= n; k++) { const t = s + (e - s) * k / n; p.push([cx + Math.abs(r) * Math.cos(t), cy + Math.abs(r) * Math.sin(t)]); }
+    return p;
+  };
+  const conv = (e, m, inhLayer, depth) => {
+    const g = e.g; let layer = String(val(g, 8, '0')).trim(); if (layer === '0' && inhLayer) layer = inhLayer;
+    const elt = String(val(g, 6, 'BYLAYER')).trim().toUpperCase();
+    const lt = (elt === 'BYLAYER' || elt === 'BYBLOCK') ? ((layers[layer] || {}).lt || 'CONTINUOUS') : elt;
+    const ocsFlip = num(g, 230, 1) < 0; // 押し出し方向が -Z のとき X を反転
+    const mo = ocsFlip ? mul(m, { a: -1, b: 0, c: 0, d: 1, e: 0, f: 0 }) : m;
+    const T = (pts, mm) => pts.map(([x, y]) => ap(mm || m, x, y));
+    switch (e.type) {
+      case 'LINE': push(layer, lt, T([[num(g, 10), num(g, 20)], [num(g, 11), num(g, 21)]]), false, 'line'); break;
+      case 'CIRCLE': push(layer, lt, T(arcPts(num(g, 10), num(g, 20), num(g, 40), 0, 360), mo), true, 'circle'); break;
+      case 'ARC': push(layer, lt, T(arcPts(num(g, 10), num(g, 20), num(g, 40), num(g, 50), num(g, 51)), mo), false, 'arc'); break;
+      case 'LWPOLYLINE': {
+        const xs = all(g, 10), ys = all(g, 20); const closed = (num(g, 70, 0) & 1) === 1;
+        // 頂点ごとのふくらみ(42)は、その頂点の後に出る
+        const bul = []; let vi = -1; g.forEach(([c2, v2]) => { if (c2 === 10) { vi++; bul[vi] = 0; } else if (c2 === 42 && vi >= 0) bul[vi] = parseFloat(v2); });
+        const pts = [[xs[0], ys[0]]];
+        const nseg = closed ? xs.length : xs.length - 1;
+        for (let k = 0; k < nseg; k++) { const k2 = (k + 1) % xs.length; pts.push(...bulgePts(xs[k], ys[k], xs[k2], ys[k2], bul[k] || 0)); }
+        push(layer, lt, T(pts, mo), closed, 'poly'); break;
+      }
+      case 'POLYLINE': {
+        if (num(g, 70, 0) & (16 | 64)) break; // 3Dメッシュ等は対象外
+        e._verts = e._verts || [];
+        const vs = e._verts; if (!vs.length) break;
+        const closed = (num(g, 70, 0) & 1) === 1; const pts = [[vs[0].x, vs[0].y]];
+        const nseg = closed ? vs.length : vs.length - 1;
+        for (let k = 0; k < nseg; k++) { const a = vs[k], b = vs[(k + 1) % vs.length]; pts.push(...bulgePts(a.x, a.y, b.x, b.y, a.b)); }
+        push(layer, lt, T(pts, mo), closed, 'poly'); break;
+      }
+      case 'ELLIPSE': {
+        const cx = num(g, 10), cy = num(g, 20), mx = num(g, 11), my = num(g, 21), ra = num(g, 40, 1);
+        let s = num(g, 41, 0), en = num(g, 42, Math.PI * 2); while (en <= s) en += Math.PI * 2;
+        const R = Math.hypot(mx, my), rot = Math.atan2(my, mx), n = Math.max(8, Math.ceil((en - s) / (Math.PI / 18))); const pts = [];
+        for (let k = 0; k <= n; k++) { const t = s + (en - s) * k / n; const x = R * Math.cos(t), y = R * ra * Math.sin(t); pts.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); }
+        push(layer, lt, T(pts, mo), false, 'ellipse'); break;
+      }
+      case 'SPLINE': {
+        let xs = all(g, 11), ys = all(g, 21); if (xs.length < 2) { xs = all(g, 10); ys = all(g, 20); }
+        push(layer, lt, T(xs.map((x, k) => [x, ys[k]])), false, 'spline'); break;
+      }
+      case 'INSERT': {
+        if (depth > 6) break;
+        const b = blocks[String(val(g, 2, '')).trim()]; if (!b) break;
+        const sx = num(g, 41, 1), sy = num(g, 42, 1), r = num(g, 50, 0) * Math.PI / 180, ix = num(g, 10), iy = num(g, 20);
+        const cs = Math.cos(r), sn = Math.sin(r);
+        let mm = mul(mo, { a: cs * sx, b: sn * sx, c: -sn * sy, d: cs * sy, e: ix, f: iy });
+        mm = mul(mm, { a: 1, b: 0, c: 0, d: 1, e: -b.bx, f: -b.by });
+        withVerts(b.ents).forEach(be => conv(be, mm, layer, depth + 1));
+        break;
+      }
+    }
+  };
+  // POLYLINE の後ろに続く VERTEX をまとめる
+  const withVerts = list => {
+    const res = []; let cur = null;
+    list.forEach(e => {
+      if (e.type === 'VERTEX') { if (cur) cur._verts.push({ x: num(e.g, 10), y: num(e.g, 20), b: num(e.g, 42, 0) }); return; }
+      if (e.type === 'SEQEND') { cur = null; return; }
+      if (e.type === 'POLYLINE') { e._verts = []; cur = e; }
+      res.push(e);
+    });
+    return res;
+  };
+  withVerts(raw).forEach(e => conv(e, ID, '', 0));
+  return { ents: out, layers, units, fmt };
+}
+
+// 既定で使わない画層（寸法・文字・枠・中心線・隠れ線・ハッチなど）
+const DXF_SKIP_NAME = /^(TEXT|SUNPO.*|DIM.*|WAKU|FRAME|DEFPOINTS|HATCH|HOJO.*|POINT|寸法.*|文字.*|枠.*|図枠.*)$/i;
+const ltKind = lt => /PHANTOM|DIVIDE|二点/.test(lt) ? 'range' : /CENTER|DASHDOT|一点/.test(lt) ? 'center' : /DASH|HIDDEN|破線|隠れ/.test(lt) ? 'hidden' : 'solid';
+
+// 図枠らしい画層（図形が少ないのに図面全体を囲んでいる画層）
+function frameLayers(ents) {
+  let B = null; ents.forEach(e => { if (!B) B = { ...e.bb }; else { B.minx = Math.min(B.minx, e.bb.minx); B.miny = Math.min(B.miny, e.bb.miny); B.maxx = Math.max(B.maxx, e.bb.maxx); B.maxy = Math.max(B.maxy, e.bb.maxy); } });
+  const per = {}; ents.forEach(e => { const p = per[e.layer] || (per[e.layer] = { n: 0, b: { ...e.bb } }); p.n++; p.b.minx = Math.min(p.b.minx, e.bb.minx); p.b.miny = Math.min(p.b.miny, e.bb.miny); p.b.maxx = Math.max(p.b.maxx, e.bb.maxx); p.b.maxy = Math.max(p.b.maxy, e.bb.maxy); });
+  const W = B.maxx - B.minx, H = B.maxy - B.miny, res = new Set();
+  Object.keys(per).forEach(n => { const p = per[n]; if (p.n <= 60 && (p.b.maxx - p.b.minx) > W * 0.9 && (p.b.maxy - p.b.miny) > H * 0.9) res.add(n); });
+  return res;
+}
+
+// 取り込みダイアログ。done({w,d,shape,name}) を返す
+function openDxfDlg(defName) {
+  return new Promise(resolve => {
+    let parsed = null, crop = null, fileName = '';
+    const html =
+      '<div class="note">機械メーカーの「フロアスペース図」などの DXF（上から見た図）を読み込みます。単位は mm として扱います。' +
+      '画層ごとに「使う」「大きさに含める」を選び、左の図で確かめてください。図の上をドラッグすると範囲を絞れます（複数の図が入っているとき）。</div>' +
+      '<div class="row2"><div><label>DXFファイル</label><input type="file" id="dxFile" accept=".dxf"></div><div><label>設備の名前</label><input type="text" id="dxName" value="' + esc(defName || '') + '"></div></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 300px;gap:10px;margin-top:8px">' +
+      '<div><svg id="dxPrev" style="width:100%;height:46vh;border:1px solid var(--line);background:#fff;touch-action:none;cursor:crosshair"></svg>' +
+      '<div class="note" id="dxInfo">ファイルを選んでください</div></div>' +
+      '<div style="max-height:52vh;overflow:auto"><table class="t" id="dxLayers"></table>' +
+      '<label>細かい部品を省く（この長さより小さい図形を省く）</label><select id="dxMin"><option value="0">省かない</option><option value="10">10mm</option><option value="30" selected>30mm</option><option value="80">80mm</option><option value="150">150mm</option></select>' +
+      '<div class="btns"><button type="button" class="ghost sm" id="dxCropClear">範囲指定を解除</button></div></div></div>';
+    dlg({ title: 'DXFから機械の形を取り込む', wide: true, html,
+      onOpen: (ov, close) => {
+        const $o = s => ov.querySelector(s);
+        const prev = $o('#dxPrev');
+        let sel = {}, sizeL = {}, view = null, drag = null;
+        const unitWarn = u => u && u !== 4 ? '（ファイルの単位設定が mm ではありません。大きさを確認してください）' : '';
+        const usable = () => {
+          const minLen = +$o('#dxMin').value;
+          return parsed.ents.filter(e => sel[e.layer] && (!crop || (e.bb.maxx >= crop.x1 && e.bb.minx <= crop.x2 && e.bb.maxy >= crop.y1 && e.bb.miny <= crop.y2)) &&
+            Math.max(e.bb.maxx - e.bb.minx, e.bb.maxy - e.bb.miny) >= minLen);
+        };
+        const footprint = list => {
+          let b = null; list.forEach(e => { if (!sizeL[e.layer] || ltKind(e.lt) !== 'solid') return; if (!b) b = { ...e.bb }; else { b.minx = Math.min(b.minx, e.bb.minx); b.miny = Math.min(b.miny, e.bb.miny); b.maxx = Math.max(b.maxx, e.bb.maxx); b.maxy = Math.max(b.maxy, e.bb.maxy); } });
+          return b;
+        };
+        const draw = () => {
+          if (!parsed) return;
+          const r = prev.getBoundingClientRect();
+          if (!view) {
+            let b = null; parsed.ents.forEach(e => { if (!b) b = { ...e.bb }; else { b.minx = Math.min(b.minx, e.bb.minx); b.miny = Math.min(b.miny, e.bb.miny); b.maxx = Math.max(b.maxx, e.bb.maxx); b.maxy = Math.max(b.maxy, e.bb.maxy); } });
+            if (!b) return; const w = b.maxx - b.minx || 1, h = b.maxy - b.miny || 1; const s = Math.min(r.width / w, r.height / h) * 0.95;
+            view = { s, ox: b.minx - (r.width / s - w) / 2, oy: b.maxy + (r.height / s - h) / 2 };
+          }
+          const P = ([x, y]) => ((x - view.ox) * view.s).toFixed(1) + ',' + ((view.oy - y) * view.s).toFixed(1);
+          const use = new Set(usable());
+          let h = '';
+          parsed.ents.forEach(e => {
+            const k = ltKind(e.lt); const u = use.has(e);
+            h += '<polyline points="' + e.pts.map(P).join(' ') + (e.closed ? ' ' + P(e.pts[0]) : '') + '" fill="none" stroke="' + (u ? (k === 'range' ? '#2563eb' : '#111') : '#d1d5db') + '" stroke-width="' + (u ? 1 : 0.6) + '"' + (k !== 'solid' ? ' stroke-dasharray="4 3"' : '') + '/>';
+          });
+          const fp = footprint([...use]);
+          if (fp) h += '<rect x="' + (fp.minx - view.ox) * view.s + '" y="' + (view.oy - fp.maxy) * view.s + '" width="' + (fp.maxx - fp.minx) * view.s + '" height="' + (fp.maxy - fp.miny) * view.s + '" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6 3"/>';
+          if (crop) h += '<rect x="' + (crop.x1 - view.ox) * view.s + '" y="' + (view.oy - crop.y2) * view.s + '" width="' + (crop.x2 - crop.x1) * view.s + '" height="' + (crop.y2 - crop.y1) * view.s + '" fill="rgba(124,58,237,.06)" stroke="#7c3aed" stroke-width="1"/>';
+          prev.innerHTML = h;
+          const shp = buildShape();
+          $o('#dxInfo').innerHTML = fp ? '外形（赤い点線）: <b>幅 ' + Math.round(fp.maxx - fp.minx) + ' × 奥行き ' + Math.round(fp.maxy - fp.miny) + ' mm</b>　使う図形 ' + use.size + ' 個／データ量 ' + Math.round((shp ? shp.str.length : 0) / 1000) + 'KB' +
+            (shp && shp.str.length > 140000 ? ' <span style="color:var(--red)">多すぎます（「細かい部品を省く」を大きく、または画層を減らしてください）</span>' : '') + unitWarn(parsed.units) +
+            '<br><span style="color:#111">━ 外形</span>　<span style="color:#2563eb">┅ 動作範囲など（大きさに含めない）</span>　<span style="color:#9ca3af">灰色＝使わない線</span>'
+            : '外形が見つかりません。「使う」「大きさに含める」の画層を選んでください。';
+        };
+        const buildShape = () => {
+          const list = usable(); const fp = footprint(list); if (!fp) return null;
+          const cx = (fp.minx + fp.maxx) / 2, cy = (fp.miny + fp.maxy) / 2;
+          const f = n => String(Math.round(n));
+          const groups = { s: [], r: [] };
+          list.forEach(e => {
+            const k = ltKind(e.lt) === 'solid' ? 's' : 'r';
+            let d = '', last = null;
+            e.pts.forEach(([x, y], j) => { const p = f(x - cx) + ' ' + f(cy - y); if (p === last) return; d += (j === 0 ? 'M' : 'L') + p; last = p; });
+            if (e.closed) d += 'Z';
+            if (d.indexOf('L') > 0) groups[k].push(d);
+          });
+          const shape = { v: 1, w: Math.round(fp.maxx - fp.minx), d: Math.round(fp.maxy - fp.miny), s: groups.s.join(''), r: groups.r.join(''), src: fileName };
+          return { shape, str: JSON.stringify(shape) };
+        };
+        const drawLayers = () => {
+          const cnt = {}; parsed.ents.forEach(e => { cnt[e.layer] = (cnt[e.layer] || 0) + 1; });
+          const names = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+          $o('#dxLayers').innerHTML = '<tr><th>画層</th><th>線</th><th>数</th><th>使う</th><th>大きさ</th></tr>' + names.map(n => {
+            const lt = (parsed.layers[n] || {}).lt || 'CONTINUOUS'; const k = ltKind(lt);
+            return '<tr><td>' + esc(n) + '</td><td>' + ({ solid: '実線', range: '二点鎖線', center: '一点鎖線', hidden: '破線' }[k]) + '</td><td class="n">' + cnt[n] + '</td>' +
+              '<td><input type="checkbox" data-use="' + esc(n) + '"' + (sel[n] ? ' checked' : '') + '></td><td><input type="checkbox" data-size="' + esc(n) + '"' + (sizeL[n] ? ' checked' : '') + (k !== 'solid' ? ' disabled title="実線以外は大きさに含めません"' : '') + '></td></tr>';
+          }).join('');
+        };
+        $o('#dxLayers').addEventListener('change', e => {
+          const t = e.target; if (t.dataset.use != null) sel[t.dataset.use] = t.checked; if (t.dataset.size != null) sizeL[t.dataset.size] = t.checked; draw();
+        });
+        $o('#dxMin').onchange = draw;
+        $o('#dxCropClear').onclick = () => { crop = null; draw(); };
+        $o('#dxFile').onchange = async e => {
+          const file = e.target.files[0]; if (!file) return;
+          if (!/\.dxf$/i.test(file.name)) { toast('DXFファイルを選んでください（DWGはCADでDXFに保存し直してください）', 6000); return; }
+          fileName = file.name;
+          $o('#dxInfo').textContent = '読み込み中…';
+          try {
+            const buf = await file.arrayBuffer();
+            const head = new TextDecoder('ascii').decode(buf.slice(0, 22));
+            if (/AutoCAD Binary DXF/.test(head)) throw new Error('バイナリ形式のDXFには対応していません。CADで「ASCII形式のDXF」として保存し直してください');
+            let text = new TextDecoder('utf-8').decode(buf);
+            const ver = (text.match(/\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d+)/) || [])[1] || '';
+            if (ver && ver < 'AC1021') { try { text = new TextDecoder('shift_jis').decode(buf); } catch (er) {} }
+            parsed = parseDxf(text); crop = null; view = null; sel = {}; sizeL = {};
+            if (!parsed.ents.length) throw new Error('線が見つかりませんでした');
+            const frames = frameLayers(parsed.ents);
+            Object.keys(parsed.layers).concat(parsed.ents.map(x => x.layer)).forEach(n => {
+              const lt = (parsed.layers[n] || {}).lt || 'CONTINUOUS'; const k = ltKind(lt);
+              const skip = DXF_SKIP_NAME.test(n) || k === 'center' || k === 'hidden' || frames.has(n);
+              sel[n] = !skip; sizeL[n] = !skip && k === 'solid';
+            });
+            if (!$o('#dxName').value) $o('#dxName').value = file.name.replace(/\.dxf$/i, '').replace(/[_\s]*(フロア|floor).*$/i, '');
+            drawLayers(); draw();
+          } catch (err) { parsed = null; $o('#dxInfo').textContent = '読み込めませんでした: ' + (err.message || err); }
+        };
+        // 範囲指定（ドラッグ）
+        const toW = ev => { const r = prev.getBoundingClientRect(); return { x: view.ox + (ev.clientX - r.left) / view.s, y: view.oy - (ev.clientY - r.top) / view.s }; };
+        prev.addEventListener('pointerdown', ev => { if (!view) return; prev.setPointerCapture(ev.pointerId); drag = toW(ev); });
+        prev.addEventListener('pointermove', ev => { if (!drag) return; const p = toW(ev); crop = { x1: Math.min(drag.x, p.x), x2: Math.max(drag.x, p.x), y1: Math.min(drag.y, p.y), y2: Math.max(drag.y, p.y) }; draw(); });
+        prev.addEventListener('pointerup', () => { if (drag && crop && (crop.x2 - crop.x1) * view.s < 8) crop = null; drag = null; draw(); });
+        const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = 'この形を使う';
+        ok.onclick = () => {
+          if (!parsed) { toast('DXFファイルを選んでください'); return; }
+          const b = buildShape(); if (!b) { toast('外形が見つかりません'); return; }
+          if (b.str.length > 140000) { toast('データが多すぎます。「細かい部品を省く」を大きくするか、使う画層を減らしてください', 6000); return; }
+          close(false); resolve({ name: $o('#dxName').value.trim(), w: b.shape.w, d: b.shape.d, shape: b.str });
+        };
+        ov.querySelector('.acts').appendChild(ok);
+      },
+      buttons: [{ label: 'キャンセル', value: false }] }).then(() => resolve(null));
+  });
+}
+
+// 設備マスタの形（shape）を <defs> に用意し、配置した設備から <use> で参照する
+const shapeCache = {};
+function eqShape(eq_id) {
+  const m = eq_id && D.equipments.find(e => e.eq_id === eq_id); if (!m || !m.shape) return null;
+  if (shapeCache[eq_id] && shapeCache[eq_id].raw === m.shape) return shapeCache[eq_id].v;
+  let v = null; try { v = JSON.parse(m.shape); } catch (e) { v = null; }
+  shapeCache[eq_id] = { raw: m.shape, v }; return v;
+}
+function shapeDefs(ids) {
+  let h = '';
+  ids.forEach(id => {
+    const s = eqShape(id); if (!s) return;
+    const sid = 'shp-' + String(id).replace(/[^\w-]/g, '');
+    h += '<g id="' + sid + '">' + (s.s ? '<path d="' + s.s + '" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/>' : '') +
+      (s.r ? '<path d="' + s.r + '" fill="none" stroke="#2563eb" stroke-width="1" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" opacity=".8"/>' : '') + '</g>';
+  });
+  return h ? '<defs>' + h + '</defs>' : '';
+}
+const usedShapeIds = items => [...new Set((items || []).filter(i => i.eq_id && eqShape(i.eq_id)).map(i => i.eq_id))];
 
 /* ================= 図形の計算 ================= */
 function corners(it) {
@@ -744,14 +1053,17 @@ function itemSvg(it, opt) {
   const fs = Math.max(60, Math.min(it.w, it.d) * 0.16, 0);
   const lab = Math.min(fs, it.w / Math.max(2, String(it.name).length) * 1.6);
   const zone = it.kind === 'zone';
-  const fill = zone ? col : col, fo = zone ? 0.08 : (it.kind === 'wall' ? 0.85 : 0.55);
+  const shp = it.kind === 'eq' ? eqShape(it.eq_id) : null;
+  const fill = col, fo = zone ? 0.08 : (it.kind === 'wall' ? 0.85 : shp ? 0.1 : 0.55);
   let s = '<g transform="translate(' + it.x + ',' + it.y + ') rotate(' + (it.rot || 0) + ')"' + (opt.data ? ' data-id="' + esc(it.id) + '"' : '') + ' style="cursor:move">' +
     '<rect x="' + (-it.w / 2) + '" y="' + (-it.d / 2) + '" width="' + it.w + '" height="' + it.d + '" fill="' + fill + '" fill-opacity="' + fo + '" stroke="' + (opt.bad ? '#dc2626' : opt.stroke || col) + '" stroke-width="' + (opt.bad || opt.stroke ? 2.5 : 1.3) + '" vector-effect="non-scaling-stroke"' + (zone ? ' stroke-dasharray="6 4"' : '') + '/>';
-  if (it.kind !== 'zone' && it.kind !== 'wall') s += '<line x1="' + (-it.w / 2) + '" y1="' + (it.d / 2 - Math.min(it.d * 0.12, 300)) + '" x2="' + (it.w / 2) + '" y2="' + (it.d / 2 - Math.min(it.d * 0.12, 300)) + '" stroke="' + col + '" stroke-width="1" vector-effect="non-scaling-stroke" opacity=".7"/>';
+  if (shp) s += '<use href="#shp-' + String(it.eq_id).replace(/[^\w-]/g, '') + '" transform="scale(' + (it.w / shp.w) + ',' + (it.d / shp.d) + ')" color="' + (opt.stroke || '#1f2937') + '" style="pointer-events:none"/>';
+  else if (it.kind !== 'zone' && it.kind !== 'wall') s += '<line x1="' + (-it.w / 2) + '" y1="' + (it.d / 2 - Math.min(it.d * 0.12, 300)) + '" x2="' + (it.w / 2) + '" y2="' + (it.d / 2 - Math.min(it.d * 0.12, 300)) + '" stroke="' + col + '" stroke-width="1" vector-effect="non-scaling-stroke" opacity=".7"/>';
   // 文字は回転しても読めるよう 90〜270度では反転
   const r = ((it.rot || 0) % 360 + 360) % 360; const flip = r > 90 && r <= 270 ? ' rotate(180)' : '';
-  s += '<g transform="' + flip.trim() + '"><text text-anchor="middle" font-size="' + lab + '" y="' + (-lab * 0.1) + '" fill="#111" style="pointer-events:none;font-weight:bold">' + esc(it.name) + '</text>' +
-    '<text text-anchor="middle" font-size="' + lab * 0.7 + '" y="' + lab * 0.85 + '" fill="#374151" style="pointer-events:none">' + r1(it.w) + '×' + r1(it.d) + '</text></g></g>';
+  const L2 = shp ? lab * 0.45 : lab, halo = shp ? ' stroke="#fff" stroke-width="' + L2 * 0.18 + '" paint-order="stroke"' : '';
+  s += '<g transform="' + flip.trim() + '"><text text-anchor="middle" font-size="' + L2 + '" y="' + (-L2 * 0.1) + '" fill="#111"' + halo + ' style="pointer-events:none;font-weight:bold">' + esc(it.name) + '</text>' +
+    '<text text-anchor="middle" font-size="' + L2 * 0.7 + '" y="' + L2 * 0.85 + '" fill="#374151"' + halo + ' style="pointer-events:none">' + r1(it.w) + '×' + r1(it.d) + '</text></g></g>';
   return s;
 }
 function dimSvg(d, s, sel, id) {
@@ -808,7 +1120,7 @@ function renderZumen() { $('gZumen').innerHTML = st.plan ? zumenSvg(st.plan.zume
 let bad = new Set();
 function renderItems() {
   bad = badSet();
-  $('gItems').innerHTML = st.plan.data.items.map(it => itemSvg(it, { data: true, bad: bad.has(it.id) })).join('');
+  $('gItems').innerHTML = shapeDefs(usedShapeIds(st.plan.data.items)) + st.plan.data.items.map(it => itemSvg(it, { data: true, bad: bad.has(it.id) })).join('');
 }
 function renderAnn() {
   if (!st.plan) return; const s = st.view.s;
@@ -1089,7 +1401,7 @@ function diffPlans(A, B) {
 function planSvg(p, df, side, s) {
   const movedIds = new Set(df.moved.map(m => m[0].id));
   const only = new Set((side === 'A' ? df.onlyA : df.onlyB).map(i => i.id));
-  return zumenSvg(p.zumen_id, 0.5) + p.data.items.map(it => itemSvg(it, movedIds.has(it.id) ? { stroke: '#f59e0b' } : only.has(it.id) ? { stroke: side === 'A' ? '#ef4444' : '#10b981' } : {})).join('') +
+  return shapeDefs(usedShapeIds(p.data.items)) + zumenSvg(p.zumen_id, 0.5) + p.data.items.map(it => itemSvg(it, movedIds.has(it.id) ? { stroke: '#f59e0b' } : only.has(it.id) ? { stroke: side === 'A' ? '#ef4444' : '#10b981' } : {})).join('') +
     (p.data.dims || []).map(d => dimSvg(d, s, false)).join('') + (p.data.texts || []).map(t => textSvg(t)).join('');
 }
 async function drawCmp(fit) {
@@ -1156,7 +1468,7 @@ function buildPrint(v, isCmp) {
   const today = new Date().toLocaleDateString('ja-JP');
   const svgFor = (p, df, side, b, wmm, hmm) => {
     const w = b.maxx - b.minx, h = b.maxy - b.miny; const s = Math.min(wmm / w, hmm / h);
-    let inner = df ? planSvg(p, df, side, s * 3.78) : (zumenSvg(p.zumen_id, $('rOpa').value / 100) + p.data.items.map(it => itemSvg(it, { bad: bad.has(it.id) })).join('') + (p.data.dims || []).map(d => dimSvg(d, s * 3.78, false)).join('') + (p.data.texts || []).map(t => textSvg(t)).join(''));
+    let inner = df ? planSvg(p, df, side, s * 3.78) : (shapeDefs(usedShapeIds(p.data.items)) + zumenSvg(p.zumen_id, $('rOpa').value / 100) + p.data.items.map(it => itemSvg(it, { bad: bad.has(it.id) })).join('') + (p.data.dims || []).map(d => dimSvg(d, s * 3.78, false)).join('') + (p.data.texts || []).map(t => textSvg(t)).join(''));
     if (!df && v.clear) { const it = selItem(); if (it) Object.values(clearances(it)).forEach(d => { if (d && d.g < 20000) inner += dimSvg(d, s * 3.78, false).replace(/#b91c1c/g, '#0369a1'); }); }
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + b.minx + ' ' + b.miny + ' ' + w + ' ' + h + '" style="width:' + (w * s) + 'mm;height:' + (h * s) + 'mm">' + inner + scaleBar(b) + '</svg>';
   };
