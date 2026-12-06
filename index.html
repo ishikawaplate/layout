@@ -1112,9 +1112,22 @@ function overlap(a, b) { // 凸四角形の重なり（接しているだけはO
   }
   return true;
 }
+// 吹抜など設備を置けない範囲（図面データの rect に void:1）を全体の座標で返す
+function voidRects(data) {
+  const out = [];
+  sheetsOf(data || st.plan.data).forEach(sh => {
+    const v = st.zvec[sh.zid], z = zById(sh.zid); if (!v || !v.page || !Array.isArray(v.el) || !z) return;
+    const f = zumenSize(z).w / ((v.page.w || 1) * (v.page.S || 100)), x0 = v.page.x0 || 0, y0 = v.page.y0 || 0;
+    v.el.forEach(e => { if (e.t === 'rect' && e.void) out.push({ minx: sh.x + (e.x - x0) * f, miny: sh.y + (e.y - y0) * f, maxx: sh.x + (e.x + e.w - x0) * f, maxy: sh.y + (e.y + e.h - y0) * f }); });
+  });
+  return out;
+}
+const onVoid = (it, vr) => { const a = aabb(it); return (vr || voidRects()).some(r => a.maxx > r.minx + 1 && a.minx < r.maxx - 1 && a.maxy > r.miny + 1 && a.miny < r.maxy - 1); };
 function badSet() {
   const its = st.plan.data.items.filter(i => i.kind !== 'zone'); const bad = new Set();
   for (let i = 0; i < its.length; i++) for (let j = i + 1; j < its.length; j++) if (overlap(its[i], its[j])) { bad.add(its[i].id); bad.add(its[j].id); }
+  const vr = voidRects(); st.voidIds = new Set();
+  if (vr.length) its.forEach(i => { if (onVoid(i, vr)) { bad.add(i.id); st.voidIds.add(i.id); } });
   return bad;
 }
 function clearances(it) {
@@ -1312,11 +1325,12 @@ function renderProp() {
   const planInfo = '<h3>この案</h3>' + (st.plan.data.kind === 'genjo' ? '<div class="note" style="background:#f3eefb;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;margin-bottom:6px;color:var(--main-d)"><b>全員共通の現状（旧）レイアウト</b>です。工場の位置・並べる工場もここで決め、すべての案で共通になります。各工場の人が同じ案に設備を置いていきます。同時に保存しても、ほかの人の変更は消えずに自動で合わさります（最新を見るときは「再読込」）。新しいレイアウトは「＋新しい案」でこれをコピーして作ります。</div>' : '') + '<div class="note"><b>' + esc(st.plan.name) + '</b><br>工場: ' + (shs.length ? shs.map(x => esc(sheetName(x))).join('、') : 'なし（「工場の図面」で追加）') +
     (st.plan.plan_id ? '<br>版 ' + st.plan.version + '・' + esc((D.plans.find(p => p.plan_id === st.plan.plan_id) || {}).updated_by || '') : '<br><span style="color:#b45309">まだ保存していません</span>') +
     (st.plan.memo ? '<br>メモ: ' + esc(st.plan.memo) : '') + '</div>';
-  const help = '<h3>操作</h3><div class="note">・上の工場ボタン（数字キー 1〜）でその工場へ、「全体」（0キー）で全工場<br>・紫の名札：クリックで拡大、ドラッグで工場ごと移動<br>・設備は工場をまたいでそのままドラッグできます（画面の端に持っていくと自動で動きます。ホイールで縮小しながらでもOK）<br>・何もない所をダブルクリックでその工場を拡大<br>・ドラッグで移動、○をドラッグで回転（Shiftで自由角度）<br>・矢印キーで少しずつ移動（Shiftで大きく）<br>・R：90°回転　Delete：削除　Ctrl+D：複製<br>・ホイールで拡大縮小、何もない所をドラッグで画面移動<br>・赤枠は他の設備と重なっています<br>・選択すると上下左右の空き（通路幅）を表示（90cm未満は赤）</div>';
+  const help = '<h3>操作</h3><div class="note">・上の工場ボタン（数字キー 1〜）でその工場へ、「全体」（0キー）で全工場<br>・紫の名札：クリックで拡大、ドラッグで工場ごと移動<br>・設備は工場をまたいでそのままドラッグできます（画面の端に持っていくと自動で動きます。ホイールで縮小しながらでもOK）<br>・何もない所をダブルクリックでその工場を拡大<br>・ドラッグで移動、○をドラッグで回転（Shiftで自由角度）<br>・矢印キーで少しずつ移動（Shiftで大きく）<br>・R：90°回転　Delete：削除　Ctrl+D：複製<br>・ホイールで拡大縮小、何もない所をドラッグで画面移動<br>・赤枠は他の設備と重なっているか、吹抜（赤いバツの範囲）の上です<br>・選択すると上下左右の空き（通路幅）を表示（90cm未満は赤）</div>';
   if (it) {
     const m = it.eq_id && D.equipments.find(e => e.eq_id === it.eq_id);
     P.innerHTML = '<h3>選択中の' + (it.kind === 'wall' ? '壁・柱' : it.kind === 'zone' ? '区画' : '設備') + '</h3>' +
       '<div class="note">場所: <b>' + esc(sheetName(sheetAt(it.x, it.y))) + '</b></div>' +
+      (st.voidIds && st.voidIds.has(it.id) ? '<div class="note" style="color:var(--red);font-weight:bold;margin-top:4px">⚠ 吹抜の上に置かれています（設備を置けません）</div>' : '') +
       '<label>名前</label><input type="text" data-p="name" value="' + esc(it.name) + '">' +
       '<div class="row2"><div><label>幅 (mm)</label><input type="number" data-p="w" value="' + r1(it.w) + '"></div><div><label>奥行き (mm)</label><input type="number" data-p="d" value="' + r1(it.d) + '"></div></div>' +
       '<div class="row2"><div><label>中心X (mm)</label><input type="number" data-p="x" value="' + r1(it.x) + '"></div><div><label>中心Y (mm)</label><input type="number" data-p="y" value="' + r1(it.y) + '"></div></div>' +
@@ -1463,7 +1477,8 @@ function onMove(e) {
     }
     it.x = Math.round(nx); it.y = Math.round(ny);
     const sh = sheetAt(it.x, it.y);
-    if (sh !== drag.lastSh || !drag.hinted) { drag.lastSh = sh; drag.hinted = true; if (st.tool === 'select') hint('場所: <b>' + esc(sheetName(sh)) + '</b>'); }
+    const ov = onVoid(it);
+    if (sh !== drag.lastSh || ov !== drag.lastOv || !drag.hinted) { drag.lastSh = sh; drag.lastOv = ov; drag.hinted = true; if (st.tool === 'select') hint('場所: <b>' + esc(sheetName(sh)) + '</b>' + (ov ? '　<b style="color:var(--red)">⚠ 吹抜の上です（設備を置けません）</b>' : '')); }
     renderItems(); renderOver();
   }
 }
