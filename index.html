@@ -1141,9 +1141,9 @@ function fitSheet(zid) {
 }
 // 図面の上の紫の名札（クリックで拡大、ドラッグで工場ごと移動）
 function renderLabels() {
-  if (!st.plan) return; const s = st.view.s, fs = 13 / s;
+  if (!st.plan) return; const s = st.view.s;
   $('gLab').innerHTML = sheetsOf(st.plan.data).map(sh => {
-    const r = shRect(sh); if (!r) return ''; const nm = sheetName(sh); const w = (nm.length * 13.5 + 18) / s, h = 22 / s;
+    const r = shRect(sh); if (!r) return ''; const nm = sheetName(sh); const px = Math.max(8, Math.min(13, (r.w * s - 18) / (nm.length * 1.04))), fs = px / s; const w = (nm.length * px * 1.04 + 18) / s, h = (px + 9) / s;
     return '<g data-shlab="' + esc(sh.zid) + '" style="cursor:pointer"><title>クリック：この工場を大きく表示／ドラッグ：工場ごと移動</title>' +
       '<rect x="' + r.x + '" y="' + (r.y - h - 3 / s) + '" width="' + w + '" height="' + h + '" rx="' + 5 / s + '" fill="#7c3aed"/>' +
       '<text x="' + (r.x + 9 / s) + '" y="' + (r.y - 3 / s - h * 0.3) + '" font-size="' + fs + '" fill="#fff" style="font-weight:bold;pointer-events:none">' + esc(nm) + '</text></g>';
