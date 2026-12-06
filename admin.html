@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>図面の編集（管理者）｜社内レイアウト</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='%23334155'/%3E%3Cpath d='M7 25V7h18v18zM7 15h9M16 7v18' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{--main:#334155;--main-d:#1e293b;--acc:#7c3aed;--bg:#f1f5f9;--line:#d6dbe3;--text:#1f2937;--sub:#6b7280;--red:#dc2626;--ok:#059669}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;color:var(--text);background:var(--bg);font-size:14px}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:6px 12px}
+.btn:hover{filter:brightness(.92)}
+.btn:disabled{opacity:.5;cursor:default}
+.ghost{background:#fff;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+.ghost:hover{border-color:var(--acc);color:var(--acc)}
+.ghost.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.danger{background:#fff;color:var(--red);border:1px solid #f3b4b4;border-radius:6px;padding:5px 9px}
+.sm{font-size:12px;padding:3px 8px}
+input[type=text],input[type=number],input[type=password],select,textarea{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff;width:100%}
+label{font-size:12px;color:var(--sub);display:block;margin:7px 0 2px}
+.hidden{display:none!important}
+#login{max-width:400px;margin:12vh auto;background:#fff;border-radius:12px;padding:28px;box-shadow:0 4px 20px rgba(15,23,42,.14)}
+#login h1{font-size:19px;margin:0 0 4px;color:var(--main-d)}
+#login p{color:var(--sub);font-size:13px;margin:0 0 12px}
+#login .btn{width:100%;margin-top:16px;padding:9px}
+.err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
+#app{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
+header{display:flex;align-items:center;gap:10px;background:var(--main-d);color:#fff;padding:7px 12px;flex-wrap:wrap}
+header .logo{font-weight:bold;white-space:nowrap}
+header .badge{background:#f59e0b;color:#111;border-radius:4px;font-size:11px;padding:1px 6px;font-weight:bold}
+header .sp{flex:1}
+header .who{font-size:12px;color:#cbd5e1}
+header a{color:#c4b5fd;font-size:12px}
+header .ghost{background:transparent;color:#fff;border-color:#64748b}
+.dirty{color:#fbbf24;font-size:12px}
+#toolbar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding:6px 10px;background:#fff;border-bottom:1px solid var(--line)}
+#toolbar .sep{width:1px;height:22px;background:var(--line);margin:0 3px}
+#toolbar .lbl{font-size:12px;color:var(--sub)}
+#toolbar select{width:auto}
+#main{display:grid;grid-template-columns:230px 1fr 270px;min-height:0}
+aside{background:#fff;overflow:auto;padding:10px;min-height:0}
+#left{border-right:1px solid var(--line)}
+#right{border-left:1px solid var(--line)}
+aside h3{font-size:13px;margin:12px 0 6px;color:var(--main-d)}
+aside h3:first-child{margin-top:0}
+.zu{padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:5px;cursor:pointer;font-size:12.5px;background:#fff}
+.zu:hover{border-color:var(--acc)}
+.zu.sel{border-color:var(--acc);background:#f5f3ff}
+.zu small{display:block;color:var(--sub);font-size:11px}
+.zu .tag{font-size:10px;border-radius:3px;padding:0 4px;margin-left:4px}
+.tag.v{background:#dcfce7;color:#166534}.tag.i{background:#fee2e2;color:#991b1b}
+.row{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+#stage{position:relative;overflow:hidden;background:#cfd6df;min-height:0}
+#svg{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+#hint{position:absolute;left:10px;bottom:8px;background:rgba(15,23,42,.78);color:#fff;font-size:12px;padding:4px 9px;border-radius:6px;pointer-events:none;max-width:70%}
+#coord{position:absolute;right:10px;bottom:8px;background:rgba(255,255,255,.9);font-size:12px;padding:3px 8px;border-radius:6px;pointer-events:none}
+.props .f{display:grid;grid-template-columns:86px 1fr;gap:4px;align-items:center;margin:3px 0}
+.props .f span{font-size:12px;color:var(--sub)}
+.props textarea{min-height:52px}
+.note{font-size:12px;color:var(--sub);line-height:1.6}
+footer{font-size:11px;color:var(--sub);padding:3px 10px;background:#fff;border-top:1px solid var(--line)}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 16px;border-radius:8px;z-index:50;font-size:13px;max-width:80vw}
+#loading{position:fixed;inset:0;background:rgba(255,255,255,.6);display:grid;place-items:center;z-index:40;font-size:15px;color:var(--main-d)}
+.dlgbg{position:fixed;inset:0;background:rgba(15,23,42,.4);display:grid;place-items:center;z-index:45}
+.dlg{background:#fff;border-radius:10px;padding:18px;width:min(440px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.dlg h4{margin:0 0 8px;font-size:15px}
+.dlg .bt{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+kbd{background:#eef2f7;border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:11px}
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>図面の編集（管理者用）</h1>
+  <p>社内レイアウトの下敷きにする工場の図面を描き直す画面です。管理者パスコードが必要です。</p>
+  <label>お名前（保存した人として記録されます）</label>
+  <input type="text" id="lgName" autocomplete="name">
+  <label>管理者パスコード</label>
+  <input type="password" id="lgPass" autocomplete="current-password">
+  <button class="btn" id="lgBtn">入る</button>
+  <div class="err" id="lgErr"></div>
+  <p style="margin-top:16px"><a href="./">← 社内レイアウト（通常の画面）へ</a></p>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <span class="logo">図面の編集</span><span class="badge">管理者</span>
+    <span id="zname" style="font-size:13px"></span><span class="dirty hidden" id="dirty">● 未保存</span>
+    <span class="sp"></span>
+    <a href="./" target="_blank">社内レイアウトを開く</a>
+    <span class="who" id="who"></span>
+    <button class="ghost sm" id="logoutBtn">ログアウト</button>
+  </header>
+  <div id="toolbar">
+    <span class="lbl">道具</span>
+    <button class="ghost sm tool on" data-tool="sel" title="選択・移動（V）">選択</button>
+    <button class="ghost sm tool" data-tool="wall" title="壁（W）：クリックで点を置いていく。Esc・右クリック・ダブルクリックで終わり">壁</button>
+    <button class="ghost sm tool" data-tool="col" title="柱（C）">柱</button>
+    <button class="ghost sm tool" data-tool="line" title="線（L）">線</button>
+    <button class="ghost sm tool" data-tool="dline" title="点線（D）">点線</button>
+    <button class="ghost sm tool" data-tool="rect" title="四角（R）">四角</button>
+    <button class="ghost sm tool" data-tool="drect" title="点線の四角">点線四角</button>
+    <button class="ghost sm tool" data-tool="text" title="文字（T）">文字</button>
+    <button class="ghost sm tool" data-tool="dim" title="寸法線（M）">寸法</button>
+    <button class="ghost sm tool" data-tool="stair" title="階段">階段</button>
+    <button class="ghost sm tool" data-tool="circle" title="円">円</button>
+    <button class="ghost sm tool" data-tool="grid" title="通り芯">通り芯</button>
+    <button class="ghost sm tool" data-tool="measure" title="距離を測る（保存されません）">計測</button>
+    <span class="sep"></span>
+    <span class="lbl">壁の厚さ</span><select id="wallT"><option>100</option><option selected>150</option><option>200</option><option>250</option></select>
+    <span class="lbl">吸着</span><select id="snapStep"><option value="0">なし</option><option value="10">10mm</option><option value="50" selected>50mm</option><option value="100">100mm</option><option value="250">250mm</option><option value="500">500mm</option></select>
+    <label style="margin:0;display:flex;gap:3px;align-items:center;font-size:12px"><input type="checkbox" id="snapPt" checked>端点に吸着</label>
+    <span class="sep"></span>
+    <button class="ghost sm" id="undoBtn" title="元に戻す（Ctrl+Z）">↶</button>
+    <button class="ghost sm" id="redoBtn" title="やり直す（Ctrl+Y）">↷</button>
+    <button class="ghost sm" id="fitBtn" title="全体を表示">全体</button>
+    <span class="sep"></span>
+    <button class="btn sm" id="saveBtn" title="Ctrl+S">保存して反映</button>
+  </div>
+  <div id="main">
+    <aside id="left">
+      <h3>図面</h3>
+      <div id="zlist"></div>
+      <div class="row">
+        <button class="ghost sm" id="newBtn">＋新しい図面</button>
+        <button class="ghost sm" id="dupBtn">複製</button>
+      </div>
+      <div class="row">
+        <button class="ghost sm" id="renBtn">名前の変更</button>
+        <button class="danger sm" id="delBtn">削除</button>
+      </div>
+      <h3>データ</h3>
+      <div class="row">
+        <button class="ghost sm" id="expBtn">書き出す（JSON）</button>
+        <button class="ghost sm" id="impBtn">読み込む</button>
+        <input type="file" id="impFile" accept=".json,application/json" class="hidden">
+      </div>
+      <p class="note">書き出したファイルは図面のバックアップになります。Claude に渡すと、まとめて直してもらうこともできます。</p>
+      <h3>下絵</h3>
+      <div id="ulInfo" class="note">ベクターデータの無い図面は、今の画像を下絵として薄く表示します。上からなぞって描き直せます。</div>
+      <label>下絵の濃さ</label><input type="range" id="ulOp" min="0" max="1" step="0.05" value="0.45">
+    </aside>
+    <div id="stage">
+      <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="hint"></div>
+      <div id="coord"></div>
+    </div>
+    <aside id="right">
+      <h3 id="propTitle">用紙</h3>
+      <div id="props" class="props"></div>
+      <div class="row" id="selBtns">
+        <button class="ghost sm" id="dupElBtn" title="Ctrl+D">複製</button>
+        <button class="ghost sm" id="frontBtn">最前面へ</button>
+        <button class="ghost sm" id="backBtn">最背面へ</button>
+        <button class="danger sm" id="delElBtn" title="Delete">削除</button>
+      </div>
+      <h3>使い方</h3>
+      <div class="note">
+        ・<b>選択</b>：クリックで選び、ドラッグで移動。○をドラッグで端や角を動かせます。何もない所のドラッグで画面を動かし、ホイールで拡大縮小。<br>
+        ・<b>壁・線・点線</b>：クリックで点を続けて置きます。<kbd>Esc</kbd>・右クリック・ダブルクリックで終わり。<kbd>Shift</kbd>を押している間は斜めも可（普段は縦横だけ）。<br>
+        ・<b>寸法</b>：2点をクリック（縦か横）。<b>階段・四角</b>：2つの角をクリック。<br>
+        ・<kbd>Delete</kbd> 削除、<kbd>Ctrl+D</kbd> 複製、矢印キーで少し移動（<kbd>Shift</kbd>で10倍）、<kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd>。<br>
+        ・座標と寸法の単位は mm。右の欄で数値を直接直せます。<br>
+        ・<b>保存して反映</b>を押すと、図面データと画像（1px=10mm）を保存し、社内レイアウトの下敷きが新しくなります。
+      </div>
+    </aside>
+  </div>
+  <footer id="foot">図面の編集（管理者用）｜社内レイアウト｜株式会社石川プレート（社外秘）</footer>
+</div>
+<div id="toast" class="hidden"></div>
+<div id="loading" class="hidden">読み込み中…</div>
+
+<script>
+'use strict';
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwxAlWGgP_kTaCevT3ZiC5UMymstyy3aU5-WKjOMJim8ufv2hFvsYOG35ErAMWqhpO7/exec';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ================= 図面の描画（共通レンダラー） ================= */
+const ZR = (() => {
+  const INK = '#111111', GRID = '#7c3aed';
+  const FONT = '"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif';
+  const PT = 25.4 / 72;
+  function paperName(p) {
+    const a = Math.max(p.w, p.h), b = Math.min(p.w, p.h);
+    const L = [['A4', 297, 210], ['A3', 420, 297], ['A2', 594, 420], ['A1', 841, 594], ['A0', 1189, 841]];
+    const f = L.find(x => Math.abs(x[1] - a) < 3 && Math.abs(x[2] - b) < 3);
+    return f ? f[0] : Math.round(p.w) + '×' + Math.round(p.h) + 'mm';
+  }
+  function fmt(n) { return Math.round(Math.abs(n)).toLocaleString('en-US'); }
+  function text(x, y, s, fs, S, o) {
+    o = o || {};
+    const size = fs * PT * S;
+    const lines = String(s).split('\n');
+    const anchor = o.ha === 'left' ? 'start' : o.ha === 'right' ? 'end' : 'middle';
+    const lh = size * 1.3;
+    let y0 = y;
+    if (o.va === 'bottom') y0 = y - lh * (lines.length - 1);
+    else if (o.va === 'top') y0 = y;
+    else y0 = y - lh * (lines.length - 1) / 2;
+    const base = o.va === 'bottom' ? 'text-after-edge' : o.va === 'top' ? 'text-before-edge' : 'central';
+    const rot = o.rot ? ` transform="rotate(${-o.rot} ${x} ${y})"` : '';
+    const halo = o.halo ? ` stroke="#fff" stroke-width="${size * 0.25}" paint-order="stroke" stroke-linejoin="round"` : '';
+    const tsp = lines.map((l, i) => `<tspan x="${x}" y="${y0 + i * lh}">${esc(l)}</tspan>`).join('');
+    return `<text font-family='${FONT}' font-size="${size}" fill="${o.c || INK}"${o.b ? ' font-weight="bold"' : ''} text-anchor="${anchor}" dominant-baseline="${base}"${rot}${halo}>${tsp}</text>`;
+  }
+  function el(e, S) {
+    const lw = mm => mm * S;
+    const dashA = `${1.2 * S} ${0.9 * S}`;
+    switch (e.t) {
+      case 'wall': {
+        return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${e.c || INK}" stroke-width="${e.w || 150}" stroke-linecap="square"/>`;
+      }
+      case 'col': { const h = (e.s || 400) / 2; return `<rect x="${e.x - h}" y="${e.y - h}" width="${e.s || 400}" height="${e.s || 400}" fill="${e.c || INK}"/>`; }
+      case 'line': {
+        const pts = (e.pts || []).map(p => p.join(',')).join(' ');
+        return `<polyline points="${pts}" fill="none" stroke="${e.c || INK}" stroke-width="${lw(e.w || 0.2)}"${e.dash ? ` stroke-dasharray="${dashA}"` : ''} stroke-linejoin="round"/>`;
+      }
+      case 'rect': {
+        return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="${e.fill || 'none'}" stroke="${e.c || INK}" stroke-width="${lw(e.lw || 0.2)}"${e.dash ? ` stroke-dasharray="${dashA}"` : ''}/>`;
+      }
+      case 'circle': return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" fill="none" stroke="${e.c || INK}" stroke-width="${lw(0.2)}"/>`;
+      case 'text': return text(e.x, e.y, e.s, e.fs || 7, S, { ha: e.ha, va: e.va, rot: e.rot, c: e.c, b: e.b });
+      case 'arrow': {
+        const a = Math.atan2(e.y2 - e.y1, e.x2 - e.x1), L = 2.2 * S, W = 0.8 * S;
+        const bx = e.x2 - Math.cos(a) * L, by = e.y2 - Math.sin(a) * L;
+        const p1 = [bx + Math.sin(a) * W, by - Math.cos(a) * W], p2 = [bx - Math.sin(a) * W, by + Math.cos(a) * W];
+        return `<line x1="${e.x1}" y1="${e.y1}" x2="${bx}" y2="${by}" stroke="${INK}" stroke-width="${lw(0.25)}"/><polygon points="${e.x2},${e.y2} ${p1} ${p2}" fill="${INK}"/>`;
+      }
+      case 'dim': {
+        const h = Math.abs(e.y2 - e.y1) < Math.abs(e.x2 - e.x1);
+        let s = `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${INK}" stroke-width="${lw(0.15)}"/>`;
+        [[e.x1, e.y1], [e.x2, e.y2]].forEach(([x, y]) => {
+          s += `<line x1="${x - 150}" y1="${y + 150}" x2="${x + 150}" y2="${y - 150}" stroke="${INK}" stroke-width="${lw(0.25)}"/>`;
+          s += h ? `<line x1="${x}" y1="${y - 300}" x2="${x}" y2="${y + 300}" stroke="${INK}" stroke-width="${lw(0.12)}"/>`
+                 : `<line x1="${x - 300}" y1="${y}" x2="${x + 300}" y2="${y}" stroke="${INK}" stroke-width="${lw(0.12)}"/>`;
+        });
+        const len = Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+        const t = e.txt || fmt(len);
+        if (h) s += text((e.x1 + e.x2) / 2, Math.min(e.y1, e.y2) - 250, t, e.fs || 6, S, { va: 'bottom' });
+        else s += text(Math.min(e.x1, e.x2) - 250, (e.y1 + e.y2) / 2, t, e.fs || 6, S, { va: 'bottom', rot: 90 });
+        return s;
+      }
+      case 'grid': {
+        const r = 520;
+        return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${GRID}" stroke-width="${lw(0.18)}" stroke-dasharray="${3 * S} ${0.8 * S} ${0.5 * S} ${0.8 * S}"/>` +
+          `<circle cx="${e.bx}" cy="${e.by}" r="${r}" fill="#fff" stroke="${GRID}" stroke-width="${lw(0.25)}"/>` +
+          text(e.bx, e.by, e.label || '', 7, S, { c: GRID });
+      }
+      case 'stair': {
+        let s = `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="none" stroke="${INK}" stroke-width="${lw(0.25)}"/>`;
+        const n = Math.max(1, e.n || 10);
+        for (let i = 1; i < n; i++) {
+          if (e.dir === 'h') { const x = e.x + e.w * i / n; s += `<line x1="${x}" y1="${e.y}" x2="${x}" y2="${e.y + e.h}" stroke="${INK}" stroke-width="${lw(0.15)}"/>`; }
+          else { const y = e.y + e.h * i / n; s += `<line x1="${e.x}" y1="${y}" x2="${e.x + e.w}" y2="${y}" stroke="${INK}" stroke-width="${lw(0.15)}"/>`; }
+        }
+        if (e.label) s += text(e.lx != null ? e.lx : e.x + e.w / 2, e.ly != null ? e.ly : e.y + e.h / 2, e.label, 6, S, { halo: true });
+        return s;
+      }
+      case 'north': {
+        const cx = e.x, cy = e.y;
+        return `<circle cx="${cx}" cy="${cy}" r="1100" fill="none" stroke="${INK}" stroke-width="${lw(0.25)}"/>` +
+          `<polygon points="${cx},${cy - 1000} ${cx - 350},${cy + 600} ${cx},${cy + 300} ${cx + 350},${cy + 600}" fill="${INK}"/>` +
+          text(cx, cy - 1500, 'N', 10, S, { va: 'bottom', b: 1 });
+      }
+      case 'scale': {
+        let s = '';
+        for (let i = 0; i < 5; i++) s += `<rect x="${e.x + i * 1000}" y="${e.y}" width="1000" height="250" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width="${lw(0.15)}"/>`;
+        s += text(e.x, e.y - 200, '0m', 6, S, { va: 'bottom' }) + text(e.x + 5000, e.y - 200, '5m', 6, S, { va: 'bottom' });
+        s += text(e.x, e.y + 900, 'S=1/100（' + (e.paper || '') + '）', 7, S, { ha: 'left' });
+        return s;
+      }
+      case 'title': {
+        const w = e.w || 6000;
+        return `<rect x="${e.x}" y="${e.y}" width="${w}" height="4600" fill="#fff" stroke="${INK}" stroke-width="${lw(0.3)}"/>` +
+          text(e.x + 300, e.y + 700, e.t1 || '', 9, S, { ha: 'left', b: 1 }) +
+          text(e.x + 300, e.y + 1700, e.t2 || '', 8, S, { ha: 'left' }) +
+          text(e.x + 300, e.y + 2850, e.note || '', 5.5, S, { ha: 'left' }) +
+          text(e.x + 300, e.y + 4200, '作図 ' + (e.date || '') + '　株式会社石川プレート（社外秘）', 5.5, S, { ha: 'left' });
+      }
+    }
+    return '';
+  }
+  // 要素の当たり判定用の形（透明・太め）
+  function hit(e, S, k) {
+    const sw = Math.max(260, k);
+    const ln = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="${sw}"/>`;
+    const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>`;
+    const frame = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="transparent" stroke-width="${sw}"/>`;
+    switch (e.t) {
+      case 'wall': return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="transparent" stroke-width="${Math.max(sw, e.w || 150)}"/>`;
+      case 'dim': case 'arrow': case 'grid': return ln(e.x1, e.y1, e.x2, e.y2) + (e.t === 'grid' ? `<circle cx="${e.bx}" cy="${e.by}" r="520" fill="transparent"/>` : '');
+      case 'line': return `<polyline points="${e.pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="transparent" stroke-width="${sw}"/>`;
+      case 'rect': return e.fill ? box(e.x, e.y, e.w, e.h) : frame(e.x, e.y, e.w, e.h);
+      case 'col': { const s = Math.max(e.s || 400, sw); return box(e.x - s / 2, e.y - s / 2, s, s); }
+      case 'circle': return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" fill="none" stroke="transparent" stroke-width="${sw}"/>`;
+      case 'text': {
+        const size = (e.fs || 7) * PT * S, lines = String(e.s).split('\n');
+        const w = Math.max(...lines.map(l => l.length)) * size * 1.0, h = lines.length * size * 1.3;
+        const x = e.ha === 'left' ? e.x : e.ha === 'right' ? e.x - w : e.x - w / 2;
+        const y = e.va === 'bottom' ? e.y - h : e.va === 'top' ? e.y : e.y - h / 2;
+        return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"${e.rot ? ` transform="rotate(${-e.rot} ${e.x} ${e.y})"` : ''}/>`;
+      }
+      case 'stair': return box(e.x, e.y, e.w, e.h);
+      case 'north': return `<circle cx="${e.x}" cy="${e.y}" r="1200" fill="transparent"/>`;
+      case 'scale': return box(e.x - 300, e.y - 900, 5600, 2100);
+      case 'title': return box(e.x, e.y, e.w || 6000, 4600);
+    }
+    return '';
+  }
+  function svg(vec, o) {
+    o = o || {};
+    const p = vec.page, S = p.S || 100;
+    const W = p.w * S, H = p.h * S;
+    const paper = paperName(p);
+    let body = `<rect x="${p.x0}" y="${p.y0}" width="${W}" height="${H}" fill="#fff"/>`;
+    if (o.under) body += o.under;
+    (vec.el || []).forEach((e, i) => {
+      const ee = e.t === 'scale' ? Object.assign({ paper }, e) : e;
+      body += o.edit ? `<g data-i="${i}">${el(ee, S)}${hit(ee, S, o.hitW || 0)}</g>` : el(ee, S);
+    });
+    if (p.frame !== 0) body += `<rect x="${p.x0 + 800}" y="${p.y0 + 800}" width="${W - 1600}" height="${H - 1600}" fill="none" stroke="${INK}" stroke-width="${0.35 * S}" pointer-events="none"/>`;
+    if (o.edit) return body;
+    const pxW = Math.round(W / (o.mmpp || 10)), pxH = Math.round(H / (o.mmpp || 10));
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="${p.x0} ${p.y0} ${W} ${H}">${body}</svg>`;
+  }
+  async function toCanvas(vec, mmpp) {
+    const s = svg(vec, { mmpp: mmpp || 10 });
+    const url = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('図面を画像にできませんでした')); i.src = url; });
+      const p = vec.page, S = p.S || 100;
+      const c = document.createElement('canvas');
+      c.width = Math.round(p.w * S / (mmpp || 10)); c.height = Math.round(p.h * S / (mmpp || 10));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      return c;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  return { svg, el, toCanvas, paperName };
+})();
+
+/* ================= 通信・状態 ================= */
+const S = {
+  get token() { try { return sessionStorage.getItem('zuAdmTok') || ''; } catch (e) { return ''; } },
+  set token(v) { try { v ? sessionStorage.setItem('zuAdmTok', v) : sessionStorage.removeItem('zuAdmTok'); } catch (e) {} },
+  get admin() { try { return sessionStorage.getItem('zuAdmKey') || ''; } catch (e) { return ''; } },
+  set admin(v) { try { v ? sessionStorage.setItem('zuAdmKey', v) : sessionStorage.removeItem('zuAdmKey'); } catch (e) {} },
+  get name() { try { return localStorage.getItem('layoutName') || ''; } catch (e) { return ''; } },
+  set name(v) { try { localStorage.setItem('layoutName', v); } catch (e) {} },
+  zumens: [], cur: null, vec: null, ver: 0, dirty: false, under: null
+};
+async function api(body, timeoutMs) {
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), timeoutMs || 90000);
+  try {
+    const r = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({ token: S.token, admin: S.admin, by: S.name }, body)), signal: ctl.signal });
+    const j = await r.json();
+    if (j && (j.expired || j.needAdmin)) { S.token = ''; S.admin = ''; showLogin(j.expired ? j.error : '管理者のログインの期限が切れました。もう一度入ってください。'); throw new Error(j.error); }
+    return j;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('通信に時間がかかっています。少し待ってから一覧を開き直して、保存されたか確認してください。');
+    throw e;
+  } finally { clearTimeout(tm); }
+}
+function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.tm); toast.tm = setTimeout(() => t.classList.add('hidden'), ms || 3500); }
+function loading(on, msg) { $('loading').textContent = msg || '読み込み中…'; $('loading').classList.toggle('hidden', !on); }
+function dlg(o) {
+  return new Promise(res => {
+    const bg = document.createElement('div'); bg.className = 'dlgbg';
+    bg.innerHTML = `<div class="dlg"><h4>${esc(o.title || '')}</h4><div class="note">${o.html || ''}</div><div class="bt">${(o.buttons || [['OK', true]]).map((b, i) => `<button class="${i === (o.buttons || [1]).length - 1 ? 'btn' : 'ghost'}" data-i="${i}">${esc(b[0])}</button>`).join('')}</div></div>`;
+    document.body.appendChild(bg);
+    const f = bg.querySelector('input,select,textarea'); if (f) setTimeout(() => f.focus(), 30);
+    bg.addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-i]'); if (!b) return;
+      const v = (o.buttons || [['OK', true]])[+b.dataset.i][1];
+      const vals = {}; bg.querySelectorAll('[name]').forEach(x => vals[x.name] = x.value);
+      bg.remove(); res(v === true ? (o.html && o.html.indexOf('name=') >= 0 ? vals : true) : v);
+    });
+    bg.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') bg.querySelector('.btn').click(); if (ev.key === 'Escape') { bg.remove(); res(false); } });
+  });
+}
+const confirmDlg = (title, html) => dlg({ title, html, buttons: [['やめる', false], ['OK', true]] });
+
+/* ================= ログイン ================= */
+function showLogin(msg) { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('lgErr').textContent = msg || ''; $('lgName').value = S.name; }
+$('lgBtn').onclick = async () => {
+  const name = $('lgName').value.trim(), pass = $('lgPass').value;
+  if (!name) { $('lgErr').textContent = 'お名前を入れてください'; return; }
+  $('lgBtn').disabled = true; $('lgErr').textContent = '';
+  try {
+    const r = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'adminLogin', pass }) }).then(r => r.json());
+    if (!r.ok) { $('lgErr').textContent = r.error || '入れませんでした'; return; }
+    S.name = name; S.token = r.token; S.admin = r.admin; $('lgPass').value = '';
+    start();
+  } catch (e) { $('lgErr').textContent = '通信できませんでした：' + e.message; }
+  finally { $('lgBtn').disabled = false; }
+};
+$('lgPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('lgBtn').click(); });
+$('logoutBtn').onclick = async () => {
+  if (S.dirty && !(await confirmDlg('ログアウト', '保存していない変更があります。捨ててログアウトしますか？'))) return;
+  try { await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'logout', token: S.token }) }); } catch (e) {}
+  S.token = ''; S.admin = ''; S.dirty = false; showLogin('ログアウトしました');
+};
+
+async function start() {
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('who').textContent = S.name + ' さん';
+  await loadList();
+  if (!S.cur && S.zumens.length) await openZumen(S.zumens[0].zumen_id);
+  else render();
+}
+async function loadList() {
+  loading(true);
+  try {
+    const r = await api({ action: 'getAll' });
+    if (!r.ok) throw new Error(r.error);
+    S.zumens = r.zumens || [];
+    drawList();
+  } catch (e) { toast(e.message); } finally { loading(false); }
+}
+function drawList() {
+  $('zlist').innerHTML = S.zumens.map(z => `<div class="zu${S.cur && S.cur.zumen_id === z.zumen_id ? ' sel' : ''}" data-id="${esc(z.zumen_id)}">${esc(z.name)}` +
+    `<span class="tag ${z.has_vec ? 'v' : 'i'}">${z.has_vec ? '編集できる' : '画像のみ'}</span>` +
+    `<small>${z.px_w}×${z.px_h}px・1px=${z.mm_per_px || '?'}mm${z.updated_at ? '・' + esc(z.updated_at.slice(0, 16)) + ' ' + esc(z.updated_by) : ''}</small></div>`).join('') || '<div class="note">図面がありません</div>';
+  $('zlist').querySelectorAll('.zu').forEach(d => d.onclick = async () => {
+    if (S.cur && S.cur.zumen_id === d.dataset.id) return;
+    if (S.dirty && !(await confirmDlg('図面を切り替える', '保存していない変更があります。捨てて切り替えますか？'))) return;
+    openZumen(d.dataset.id);
+  });
+}
+function blankVec(pw, ph) {
+  return { v: 1, page: { w: pw, h: ph, x0: -3000, y0: -3000, S: 100 }, el: [
+    { t: 'north', x: (pw * 100) - 7000, y: 0 },
+    { t: 'scale', x: (pw * 100) - 10000, y: 3000 },
+    { t: 'title', x: (pw * 100) - 10000, y: (ph * 100) - 9000, w: 6000, t1: '新しい図面', t2: 'レイアウト用', note: '', date: today() }
+  ] };
+}
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+async function openZumen(id) {
+  const z = S.zumens.find(x => x.zumen_id === id); if (!z) return;
+  loading(true, '図面を読み込み中…');
+  try {
+    S.under = null;
+    let vec = null, ver = 0;
+    if (z.has_vec) {
+      const r = await api({ action: 'getZumenVec', zumen_id: id }); if (!r.ok) throw new Error(r.error);
+      vec = JSON.parse(r.vec); ver = r.vec_ver;
+    } else {
+      const r = await api({ action: 'getZumenImage', zumen_id: id }, 120000); if (!r.ok) throw new Error(r.error);
+      const mmpp = z.mm_per_px || 10;
+      vec = { v: 1, page: { w: z.px_w * mmpp / 100, h: z.px_h * mmpp / 100, x0: 0, y0: 0, S: 100, frame: 0 }, el: [] };
+      S.under = { url: r.dataUrl, x: 0, y: 0, w: z.px_w * mmpp, h: z.px_h * mmpp };
+      toast('この図面はまだ画像だけです。下絵を見ながら描き直して保存すると、編集できる図面になります。', 6000);
+    }
+    S.cur = z; S.vec = vec; S.ver = ver; S.sel = -1; S.undo = []; S.redo = []; setDirty(false);
+    $('zname').textContent = z.name; drawList(); fit(); render();
+  } catch (e) { toast('読み込めませんでした：' + e.message); } finally { loading(false); }
+}
+function setDirty(v) { S.dirty = v; $('dirty').classList.toggle('hidden', !v); }
+window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ================= 表示（ズーム・パン） ================= */
+const V = { x: 0, y: 0, k: 0.02 };  // 画面px = (mm - x) * k
+const svgEl = $('svg');
+function fit() {
+  if (!S.vec) return;
+  const p = S.vec.page, r = svgEl.getBoundingClientRect();
+  const W = p.w * p.S, H = p.h * p.S;
+  V.k = Math.min(r.width / W, r.height / H) * 0.96;
+  V.x = p.x0 - (r.width / V.k - W) / 2; V.y = p.y0 - (r.height / V.k - H) / 2;
+  applyView();
+}
+function applyView() {
+  const r = svgEl.getBoundingClientRect();
+  svgEl.setAttribute('viewBox', `${V.x} ${V.y} ${r.width / V.k} ${r.height / V.k}`);
+  drawOverlay();
+}
+function toMM(ev) { const r = svgEl.getBoundingClientRect(); return { x: V.x + (ev.clientX - r.left) / V.k, y: V.y + (ev.clientY - r.top) / V.k }; }
+svgEl.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  const m = toMM(ev), f = Math.exp(-ev.deltaY * 0.0015);
+  const k = Math.min(2, Math.max(0.002, V.k * f));
+  V.x = m.x - (m.x - V.x) * V.k / k; V.y = m.y - (m.y - V.y) * V.k / k; V.k = k; applyView();
+}, { passive: false });
+window.addEventListener('resize', () => applyView());
+$('fitBtn').onclick = fit;
+$('ulOp').oninput = () => render();
+
+/* ================= 描画 ================= */
+function render() {
+  if (!S.vec) { svgEl.innerHTML = ''; showProps(); return; }
+  let under = '';
+  if (S.under) under = `<image href="${S.under.url}" x="${S.under.x}" y="${S.under.y}" width="${S.under.w}" height="${S.under.h}" opacity="${$('ulOp').value}" preserveAspectRatio="none"/>`;
+  svgEl.innerHTML = `<g id="doc">${ZR.svg(S.vec, { edit: true, under, hitW: 10 / V.k })}</g><g id="ov"></g>`;
+  drawOverlay(); showProps();
+}
+function drawOverlay() {
+  const ov = svgEl.querySelector('#ov'); if (!ov) return;
+  const k = 1 / V.k; let s = '';
+  const e = S.vec && S.vec.el[S.sel];
+  if (e) {
+    const b = bbox(e);
+    s += `<rect x="${b.x - 4 * k}" y="${b.y - 4 * k}" width="${b.w + 8 * k}" height="${b.h + 8 * k}" fill="none" stroke="#2563eb" stroke-width="${1.5 * k}" stroke-dasharray="${5 * k} ${3 * k}" pointer-events="none"/>`;
+    handles(e).forEach((h, i) => s += `<circle class="hd" data-h="${i}" cx="${h[0]}" cy="${h[1]}" r="${6 * k}" fill="#fff" stroke="#2563eb" stroke-width="${2 * k}" style="cursor:pointer"/>`);
+  }
+  if (D.draft) s += D.draft;
+  if (D.snapPt) s += `<circle cx="${D.snapPt.x}" cy="${D.snapPt.y}" r="${5 * k}" fill="none" stroke="#f97316" stroke-width="${2 * k}" pointer-events="none"/>`;
+  ov.innerHTML = s;
+}
+function bbox(e) {
+  const pts = [];
+  switch (e.t) {
+    case 'wall': case 'dim': case 'arrow': pts.push([e.x1, e.y1], [e.x2, e.y2]); break;
+    case 'grid': pts.push([e.x1, e.y1], [e.x2, e.y2], [e.bx - 520, e.by - 520], [e.bx + 520, e.by + 520]); break;
+    case 'line': e.pts.forEach(p => pts.push(p)); break;
+    case 'rect': case 'stair': pts.push([e.x, e.y], [e.x + e.w, e.y + e.h]); break;
+    case 'col': { const h = (e.s || 400) / 2; pts.push([e.x - h, e.y - h], [e.x + h, e.y + h]); break; }
+    case 'circle': pts.push([e.x - e.r, e.y - e.r], [e.x + e.r, e.y + e.r]); break;
+    case 'north': pts.push([e.x - 1100, e.y - 2400], [e.x + 1100, e.y + 1100]); break;
+    case 'scale': pts.push([e.x - 300, e.y - 900], [e.x + 5300, e.y + 1200]); break;
+    case 'title': pts.push([e.x, e.y], [e.x + (e.w || 6000), e.y + 4600]); break;
+    case 'text': {
+      const size = (e.fs || 7) * 25.4 / 72 * 100, lines = String(e.s).split('\n');
+      const w = Math.max(...lines.map(l => l.length)) * size, h = lines.length * size * 1.3;
+      if (e.rot === 90 || e.rot === -90 || e.rot === 270) pts.push([e.x - h / 2, e.y - w / 2], [e.x + h / 2, e.y + w / 2]);
+      else { const x = e.ha === 'left' ? e.x : e.ha === 'right' ? e.x - w : e.x - w / 2; const y = e.va === 'bottom' ? e.y - h : e.va === 'top' ? e.y : e.y - h / 2; pts.push([x, y], [x + w, y + h]); }
+      break;
+    }
+  }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+function handles(e) {
+  switch (e.t) {
+    case 'wall': case 'dim': case 'arrow': case 'grid': return [[e.x1, e.y1], [e.x2, e.y2]];
+    case 'line': return e.pts.map(p => [p[0], p[1]]);
+    case 'rect': case 'stair': return [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]];
+    case 'circle': return [[e.x + e.r, e.y]];
+    case 'title': return [[e.x + (e.w || 6000), e.y + 2300]];
+  }
+  return [];
+}
+function setHandle(e, i, x, y) {
+  switch (e.t) {
+    case 'wall': case 'dim': case 'arrow': case 'grid':
+      if (i === 0) { if (e.t === 'grid' && e.bx === e.x1 && e.by === e.y1) { e.bx = x; e.by = y; } e.x1 = x; e.y1 = y; }
+      else { if (e.t === 'grid' && e.bx === e.x2 && e.by === e.y2) { e.bx = x; e.by = y; } e.x2 = x; e.y2 = y; }
+      break;
+    case 'line': e.pts[i] = [x, y]; break;
+    case 'rect': case 'stair': {
+      const c = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]];
+      const o = c[(i + 2) % 4];
+      e.x = Math.min(o[0], x); e.y = Math.min(o[1], y); e.w = Math.abs(x - o[0]); e.h = Math.abs(y - o[1]);
+      break;
+    }
+    case 'circle': e.r = Math.max(10, Math.round(Math.hypot(x - e.x, y - e.y))); break;
+    case 'title': e.w = Math.max(2000, Math.round(x - e.x)); break;
+  }
+}
+function moveEl(e, dx, dy) {
+  ['x', 'x1', 'x2', 'bx', 'lx'].forEach(k => { if (typeof e[k] === 'number') e[k] += dx; });
+  ['y', 'y1', 'y2', 'by', 'ly'].forEach(k => { if (typeof e[k] === 'number') e[k] += dy; });
+  if (e.pts) e.pts = e.pts.map(p => [p[0] + dx, p[1] + dy]);
+}
+
+/* ================= 吸着 ================= */
+function step() { return +$('snapStep').value || 0; }
+function snapV(v) { const s = step(); return s ? Math.round(v / s) * s : Math.round(v); }
+function keyPoints(skip) {
+  const pts = [];
+  (S.vec.el || []).forEach((e, i) => {
+    if (i === skip) return;
+    switch (e.t) {
+      case 'wall': case 'dim': pts.push([e.x1, e.y1], [e.x2, e.y2]); break;
+      case 'line': e.pts.forEach(p => pts.push(p)); break;
+      case 'rect': case 'stair': pts.push([e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]); break;
+      case 'col': pts.push([e.x, e.y]); break;
+      case 'grid': pts.push([e.x1, e.y1], [e.x2, e.y2]); break;
+    }
+  });
+  return pts;
+}
+function snap(m, skip, from, free) {
+  D.snapPt = null;
+  if ($('snapPt').checked) {
+    const tol = 9 / V.k; let best = null, bd = tol;
+    keyPoints(skip).forEach(p => { const d = Math.hypot(p[0] - m.x, p[1] - m.y); if (d < bd) { bd = d; best = p; } });
+    if (best) { D.snapPt = { x: best[0], y: best[1] }; return { x: best[0], y: best[1] }; }
+  }
+  let x = snapV(m.x), y = snapV(m.y);
+  if (from && !free) { if (Math.abs(x - from.x) > Math.abs(y - from.y)) y = from.y; else x = from.x; }
+  return { x, y };
+}
+
+/* ================= 道具 ================= */
+const D = { tool: 'sel', pts: [], draft: '', drag: null, snapPt: null };
+const HINT = {
+  sel: 'クリックで選択・ドラッグで移動。何もない所をドラッグで画面を動かす。',
+  wall: '壁：クリックで点を置いていきます。Esc・右クリック・ダブルクリックで終わり（Shiftで斜め）。',
+  line: '線：クリックで点を置いていきます。Esc・右クリック・ダブルクリックで終わり。',
+  dline: '点線：クリックで点を置いていきます。Esc・右クリック・ダブルクリックで終わり。',
+  col: '柱：置く場所をクリック（大きさは右の欄で変更）。',
+  rect: '四角：1つ目の角、2つ目の角の順にクリック。', drect: '点線の四角：1つ目の角、2つ目の角の順にクリック。',
+  text: '文字：置く場所をクリック。', dim: '寸法線：始まりと終わりをクリック（縦か横）。',
+  stair: '階段：1つ目の角、2つ目の角の順にクリック。', circle: '円：中心、次に円周の点をクリック。',
+  grid: '通り芯：始まり（丸を付ける側）と終わりをクリック。', measure: '計測：2点をクリックすると距離を表示します（保存されません）。'
+};
+function setTool(t) {
+  finishChain(); D.tool = t; D.pts = []; D.draft = '';
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  $('hint').textContent = HINT[t] || '';
+  svgEl.style.cursor = t === 'sel' ? 'default' : 'crosshair';
+  drawOverlay();
+}
+document.querySelectorAll('.tool').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+function pushUndo() { S.undo.push(JSON.stringify(S.vec)); if (S.undo.length > 150) S.undo.shift(); S.redo = []; setDirty(true); }
+function undo() { if (!S.undo.length) return; S.redo.push(JSON.stringify(S.vec)); S.vec = JSON.parse(S.undo.pop()); S.sel = -1; setDirty(true); render(); }
+function redo() { if (!S.redo.length) return; S.undo.push(JSON.stringify(S.vec)); S.vec = JSON.parse(S.redo.pop()); S.sel = -1; setDirty(true); render(); }
+$('undoBtn').onclick = undo; $('redoBtn').onclick = redo;
+function addEl(e) { pushUndo(); S.vec.el.push(e); S.sel = S.vec.el.length - 1; render(); }
+
+function finishChain() {
+  if ((D.tool === 'wall' || D.tool === 'line' || D.tool === 'dline') && D.pts.length >= 2) {
+    pushUndo();
+    if (D.tool === 'wall') {
+      const w = +$('wallT').value || 150;
+      for (let i = 1; i < D.pts.length; i++) { const a = D.pts[i - 1], b = D.pts[i]; if (a.x !== b.x || a.y !== b.y) S.vec.el.push({ t: 'wall', x1: a.x, y1: a.y, x2: b.x, y2: b.y, w }); }
+    } else S.vec.el.push({ t: 'line', pts: D.pts.map(p => [p.x, p.y]), dash: D.tool === 'dline' ? 1 : 0, w: 0.2, c: D.tool === 'dline' ? '#555555' : '#111111' });
+    S.sel = S.vec.el.length - 1;
+  }
+  D.pts = []; D.draft = '';
+  if (S.vec) render();
+}
+function draftFor(m, free) {
+  const k = 1 / V.k, a = D.pts[D.pts.length - 1];
+  let s = '';
+  if (['wall', 'line', 'dline', 'dim', 'grid', 'measure'].includes(D.tool) && a) {
+    const all = D.pts.concat([m]);
+    const sw = D.tool === 'wall' ? (+$('wallT').value || 150) : 2 * k;
+    s += `<polyline points="${all.map(p => p.x + ',' + p.y).join(' ')}" fill="none" stroke="${D.tool === 'wall' ? 'rgba(37,99,235,.55)' : '#2563eb'}" stroke-width="${sw}" pointer-events="none"/>`;
+    const L = Math.round(Math.hypot(m.x - a.x, m.y - a.y));
+    s += `<text x="${m.x + 10 * k}" y="${m.y - 10 * k}" font-size="${13 * k}" fill="#2563eb" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${L.toLocaleString()} mm</text>`;
+  }
+  if (['rect', 'drect', 'stair'].includes(D.tool) && a) {
+    const x = Math.min(a.x, m.x), y = Math.min(a.y, m.y), w = Math.abs(m.x - a.x), h = Math.abs(m.y - a.y);
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(37,99,235,.08)" stroke="#2563eb" stroke-width="${2 * k}" pointer-events="none"/>`;
+    s += `<text x="${m.x + 10 * k}" y="${m.y - 10 * k}" font-size="${13 * k}" fill="#2563eb" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${Math.round(w).toLocaleString()} × ${Math.round(h).toLocaleString()} mm</text>`;
+  }
+  if (D.tool === 'circle' && a) {
+    const r = Math.hypot(m.x - a.x, m.y - a.y);
+    s += `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="none" stroke="#2563eb" stroke-width="${2 * k}" pointer-events="none"/>`;
+  }
+  return s;
+}
+
+svgEl.addEventListener('contextmenu', ev => { ev.preventDefault(); if (D.pts.length) { finishChain(); } });
+svgEl.addEventListener('dblclick', ev => { if (['wall', 'line', 'dline'].includes(D.tool)) { D.pts.pop(); finishChain(); } else if (D.tool === 'sel' && S.sel >= 0 && S.vec.el[S.sel].t === 'text') editText(S.sel); });
+svgEl.addEventListener('pointerdown', async ev => {
+  if (!S.vec) return;
+  if (ev.button === 1 || (ev.button === 0 && D.space)) { startPan(ev); return; }
+  if (ev.button !== 0) return;
+  const m = toMM(ev), free = ev.shiftKey;
+  if (D.tool === 'sel') {
+    const hd = ev.target.closest('.hd');
+    if (hd && S.sel >= 0) { pushUndo(); D.drag = { mode: 'h', h: +hd.dataset.h }; svgEl.setPointerCapture(ev.pointerId); return; }
+    const g = ev.target.closest('g[data-i]');
+    if (g) {
+      const i = +g.dataset.i; S.sel = i; render();
+      const p = snap(m, i, null, true);
+      D.drag = { mode: 'm', start: m, last: { x: snapV(m.x), y: snapV(m.y) }, moved: false, p };
+      svgEl.setPointerCapture(ev.pointerId); return;
+    }
+    if (S.sel >= 0) { S.sel = -1; render(); }
+    startPan(ev); return;
+  }
+  const a = D.pts[D.pts.length - 1];
+  const p = snap(m, -1, ['wall', 'line', 'dline', 'dim', 'grid'].includes(D.tool) ? a : null, free || D.tool === 'measure');
+  switch (D.tool) {
+    case 'wall': case 'line': case 'dline': D.pts.push(p); break;
+    case 'col': addEl({ t: 'col', x: p.x, y: p.y, s: 400 }); break;
+    case 'text': {
+      const r = await dlg({ title: '文字', html: '<label>文字（改行は \\n ではなく、そのまま改行）</label><textarea name="s" rows="3"></textarea><label>大きさ（pt）</label><input type="number" name="fs" value="7">', buttons: [['やめる', false], ['置く', true]] });
+      if (r && r.s && r.s.trim()) addEl({ t: 'text', x: p.x, y: p.y, s: r.s.trim(), fs: +r.fs || 7, rot: 0, c: '#111111', b: 0, ha: 'center', va: 'center' });
+      break;
+    }
+    case 'rect': case 'drect': case 'stair': case 'circle': case 'dim': case 'grid': case 'measure':
+      if (!a) { D.pts = [p]; break; }
+      if (D.tool === 'rect' || D.tool === 'drect') {
+        addEl({ t: 'rect', x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y), fill: '', dash: D.tool === 'drect' ? 1 : 0, c: D.tool === 'drect' ? '#555555' : '#111111', lw: 0.2 });
+      } else if (D.tool === 'stair') {
+        const x = Math.min(a.x, p.x), y = Math.min(a.y, p.y), w = Math.abs(p.x - a.x), h = Math.abs(p.y - a.y);
+        const dir = w > h ? 'h' : 'v', n = Math.max(3, Math.round(Math.max(w, h) / 260));
+        addEl({ t: 'stair', x, y, w, h, n, dir, label: 'UP', lx: x + w / 2, ly: y + h / 2 });
+      } else if (D.tool === 'circle') {
+        addEl({ t: 'circle', x: a.x, y: a.y, r: Math.max(10, Math.round(Math.hypot(p.x - a.x, p.y - a.y))), c: '#111111' });
+      } else if (D.tool === 'dim') {
+        if (Math.abs(p.x - a.x) >= Math.abs(p.y - a.y)) p.y = a.y; else p.x = a.x;
+        addEl({ t: 'dim', x1: a.x, y1: a.y, x2: p.x, y2: p.y, txt: '', fs: 6 });
+      } else if (D.tool === 'grid') {
+        const r = await dlg({ title: '通り芯', html: '<label>記号（例：X1、A）</label><input type="text" name="label">', buttons: [['やめる', false], ['置く', true]] });
+        if (r) addEl({ t: 'grid', x1: a.x, y1: a.y, x2: p.x, y2: p.y, label: (r.label || '').trim(), bx: a.x, by: a.y });
+      } else if (D.tool === 'measure') {
+        const L = Math.round(Math.hypot(p.x - a.x, p.y - a.y));
+        toast(`距離 ${L.toLocaleString()} mm（横 ${Math.round(Math.abs(p.x - a.x)).toLocaleString()}・縦 ${Math.round(Math.abs(p.y - a.y)).toLocaleString()}）`, 6000);
+      }
+      D.pts = []; D.draft = ''; drawOverlay();
+      break;
+  }
+  drawOverlay();
+});
+function startPan(ev) { D.drag = { mode: 'pan', sx: ev.clientX, sy: ev.clientY, vx: V.x, vy: V.y }; svgEl.setPointerCapture(ev.pointerId); svgEl.style.cursor = 'grabbing'; }
+svgEl.addEventListener('pointermove', ev => {
+  if (!S.vec) return;
+  const m = toMM(ev);
+  $('coord').textContent = `x ${Math.round(m.x).toLocaleString()} / y ${Math.round(m.y).toLocaleString()} mm`;
+  const dg = D.drag;
+  if (dg && dg.mode === 'pan') { V.x = dg.vx - (ev.clientX - dg.sx) / V.k; V.y = dg.vy - (ev.clientY - dg.sy) / V.k; applyView(); return; }
+  if (dg && dg.mode === 'm') {
+    const e = S.vec.el[S.sel]; if (!e) return;
+    const cur = { x: snapV(m.x), y: snapV(m.y) };
+    const dx = cur.x - dg.last.x, dy = cur.y - dg.last.y;
+    if (dx || dy) { if (!dg.moved) { pushUndo(); dg.moved = true; } moveEl(e, dx, dy); dg.last = cur; render(); }
+    return;
+  }
+  if (dg && dg.mode === 'h') {
+    const e = S.vec.el[S.sel]; if (!e) return;
+    const p = snap(m, S.sel, null, true);
+    setHandle(e, dg.h, p.x, p.y); render(); return;
+  }
+  if (D.tool !== 'sel') {
+    const a = D.pts[D.pts.length - 1];
+    const p = snap(m, -1, ['wall', 'line', 'dline', 'dim', 'grid'].includes(D.tool) ? a : null, ev.shiftKey || D.tool === 'measure');
+    D.draft = draftFor(p, ev.shiftKey); drawOverlay();
+  }
+});
+svgEl.addEventListener('pointerup', () => { if (D.drag && D.drag.mode === 'pan') svgEl.style.cursor = D.tool === 'sel' ? 'default' : 'crosshair'; D.drag = null; D.snapPt = null; drawOverlay(); });
+
+document.addEventListener('keydown', ev => {
+  if ($('app').classList.contains('hidden')) return;
+  const tag = (ev.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.querySelector('.dlgbg')) return;
+  const ctrl = ev.ctrlKey || ev.metaKey;
+  if (ev.key === ' ') { D.space = true; ev.preventDefault(); return; }
+  if (ctrl && ev.key.toLowerCase() === 's') { ev.preventDefault(); save(); return; }
+  if (ctrl && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+  if (ctrl && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
+  if (ctrl && ev.key.toLowerCase() === 'd') { ev.preventDefault(); dupEl(); return; }
+  if (ev.key === 'Escape') { if (D.pts.length) finishChain(); else { S.sel = -1; render(); } return; }
+  if (ev.key === 'Enter' && D.pts.length) { finishChain(); return; }
+  if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel >= 0) { ev.preventDefault(); delEl(); return; }
+  if (ev.key.startsWith('Arrow') && S.sel >= 0) {
+    ev.preventDefault();
+    const d = (step() || 10) * (ev.shiftKey ? 10 : 1);
+    pushUndo(); moveEl(S.vec.el[S.sel], ev.key === 'ArrowLeft' ? -d : ev.key === 'ArrowRight' ? d : 0, ev.key === 'ArrowUp' ? -d : ev.key === 'ArrowDown' ? d : 0); render(); return;
+  }
+  if (ctrl || ev.altKey) return;
+  const map = { v: 'sel', w: 'wall', c: 'col', l: 'line', d: 'dline', r: 'rect', t: 'text', m: 'dim' };
+  if (map[ev.key.toLowerCase()]) setTool(map[ev.key.toLowerCase()]);
+});
+document.addEventListener('keyup', ev => { if (ev.key === ' ') D.space = false; });
+
+function delEl() { if (S.sel < 0) return; pushUndo(); S.vec.el.splice(S.sel, 1); S.sel = -1; render(); }
+function dupEl() { if (S.sel < 0) return; const e = JSON.parse(JSON.stringify(S.vec.el[S.sel])); moveEl(e, 500, 500); addEl(e); }
+$('delElBtn').onclick = delEl; $('dupElBtn').onclick = dupEl;
+$('frontBtn').onclick = () => { if (S.sel < 0) return; pushUndo(); const e = S.vec.el.splice(S.sel, 1)[0]; S.vec.el.push(e); S.sel = S.vec.el.length - 1; render(); };
+$('backBtn').onclick = () => { if (S.sel < 0) return; pushUndo(); const e = S.vec.el.splice(S.sel, 1)[0]; S.vec.el.unshift(e); S.sel = 0; render(); };
+async function editText(i) {
+  const e = S.vec.el[i];
+  const r = await dlg({ title: '文字の変更', html: `<textarea name="s" rows="3">${esc(e.s)}</textarea>`, buttons: [['やめる', false], ['変更', true]] });
+  if (r && r.s != null && r.s.trim()) { pushUndo(); e.s = r.s.trim(); render(); }
+}
+
+/* ================= 右の欄（属性） ================= */
+const TNAME = { wall: '壁', col: '柱', line: '線', rect: '四角', circle: '円', text: '文字', dim: '寸法線', grid: '通り芯', stair: '階段', arrow: '矢印', north: '方位', scale: 'スケール', title: '表題' };
+const FNAME = { x: 'x', y: 'y', x1: '始点 x', y1: '始点 y', x2: '終点 x', y2: '終点 y', w: '幅／太さ', h: '高さ', s: '文字／大きさ', fs: '文字の大きさ(pt)', rot: '回転(度)', c: '色', fill: '塗り', dash: '点線', b: '太字', ha: '横の揃え', va: '縦の揃え', txt: '表示する値', label: '記号／表示', bx: '丸の x', by: '丸の y', n: '段数', dir: '向き', lx: '表示の x', ly: '表示の y', r: '半径', lw: '線の太さ(mm)', t1: '表題', t2: '副題', note: '注記', date: '作図日', pts: '点（x,y を1行ずつ）' };
+function showProps() {
+  const box = $('props');
+  const e = S.vec && S.vec.el[S.sel];
+  $('selBtns').classList.toggle('hidden', !e);
+  if (!S.vec) { $('propTitle').textContent = '図面'; box.innerHTML = '<div class="note">左の一覧から図面を選んでください。</div>'; return; }
+  if (!e) {
+    const p = S.vec.page;
+    $('propTitle').textContent = '用紙';
+    box.innerHTML = `<div class="note">何も選んでいないときは用紙の設定です。用紙は 1/100 で、1mm（用紙上）＝100mm（実寸）。</div>
+      <div class="f"><span>用紙の幅(mm)</span><input type="number" data-pk="w" value="${p.w}"></div>
+      <div class="f"><span>用紙の高さ(mm)</span><input type="number" data-pk="h" value="${p.h}"></div>
+      <div class="f"><span>左上の x</span><input type="number" data-pk="x0" value="${p.x0}"></div>
+      <div class="f"><span>左上の y</span><input type="number" data-pk="y0" value="${p.y0}"></div>
+      <div class="f"><span>外枠</span><select data-pk="frame"><option value="1"${p.frame !== 0 ? ' selected' : ''}>あり</option><option value="0"${p.frame === 0 ? ' selected' : ''}>なし</option></select></div>
+      <div class="note">要素の数：${S.vec.el.length}</div>`;
+    box.querySelectorAll('[data-pk]').forEach(inp => inp.onchange = () => { pushUndo(); p[inp.dataset.pk] = +inp.value; render(); });
+    return;
+  }
+  $('propTitle').textContent = TNAME[e.t] || e.t;
+  let h = '';
+  Object.keys(e).forEach(k => {
+    if (k === 't') return;
+    const v = e[k], nm = FNAME[k] || k;
+    if (k === 'pts') h += `<label>${nm}</label><textarea data-k="pts" rows="4">${v.map(p => p.join(',')).join('\n')}</textarea>`;
+    else if (k === 'dash' || k === 'b') h += `<div class="f"><span>${nm}</span><select data-k="${k}" data-num="1"><option value="0"${!v ? ' selected' : ''}>いいえ</option><option value="1"${v ? ' selected' : ''}>はい</option></select></div>`;
+    else if (k === 'ha') h += `<div class="f"><span>${nm}</span><select data-k="ha">${[['left', '左'], ['center', '中央'], ['right', '右']].map(o => `<option value="${o[0]}"${v === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+    else if (k === 'va') h += `<div class="f"><span>${nm}</span><select data-k="va">${[['top', '上'], ['center', '中央'], ['bottom', '下']].map(o => `<option value="${o[0]}"${v === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+    else if (k === 'dir') h += `<div class="f"><span>${nm}</span><select data-k="dir"><option value="h"${v === 'h' ? ' selected' : ''}>横に段</option><option value="v"${v === 'v' ? ' selected' : ''}>縦に段</option></select></div>`;
+    else if ((k === 'c' || k === 'fill')) h += `<div class="f"><span>${nm}</span><input type="text" data-k="${k}" value="${esc(v)}" placeholder="#111111（空=なし）"></div>`;
+    else if (typeof v === 'number') h += `<div class="f"><span>${nm}</span><input type="number" data-k="${k}" data-num="1" value="${v}"></div>`;
+    else if (k === 's' || k === 'note') h += `<label>${nm}</label><textarea data-k="${k}" rows="3">${esc(v)}</textarea>`;
+    else h += `<div class="f"><span>${nm}</span><input type="text" data-k="${k}" value="${esc(v)}"></div>`;
+  });
+  if (e.t === 'wall' || e.t === 'dim' || e.t === 'line') {
+    const L = e.t === 'line' ? e.pts.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - e.pts[i][0], p[1] - e.pts[i][1]), 0) : Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+    h += `<div class="note">長さ ${Math.round(L).toLocaleString()} mm</div>`;
+  }
+  if (e.t === 'rect' || e.t === 'stair') h += `<div class="note">大きさ ${Math.round(e.w).toLocaleString()} × ${Math.round(e.h).toLocaleString()} mm</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll('[data-k]').forEach(inp => inp.onchange = () => {
+    const k = inp.dataset.k; pushUndo();
+    if (k === 'pts') {
+      const pts = inp.value.split(/\n+/).map(l => l.split(/[,\s]+/).filter(Boolean).map(Number)).filter(p => p.length === 2 && p.every(isFinite));
+      if (pts.length >= 2) e.pts = pts;
+    } else e[k] = inp.dataset.num ? (+inp.value || 0) : inp.value;
+    render();
+  });
+}
+
+/* ================= 保存 ================= */
+async function save() {
+  if (!S.vec) return;
+  finishChain();
+  const isNew = !S.cur || !S.cur.zumen_id;
+  let name = S.cur && S.cur.name;
+  if (isNew) {
+    const r = await dlg({ title: '新しい図面として保存', html: '<label>図面の名前</label><input type="text" name="name" value="' + esc(name || '') + '">', buttons: [['やめる', false], ['保存', true]] });
+    if (!r || !r.name.trim()) return; name = r.name.trim();
+  }
+  loading(true, '画像を作って保存中…');
+  try {
+    const c = await ZR.toCanvas(S.vec, 10);
+    const body = { action: 'saveZumenVec', zumen_id: isNew ? '' : S.cur.zumen_id, name, vec: JSON.stringify(S.vec), dataUrl: c.toDataURL('image/jpeg', 0.9), px_w: c.width, px_h: c.height, mm_per_px: 10, baseVer: S.ver };
+    let r = await api(body, 180000);
+    if (!r.ok && r.conflict) {
+      loading(false);
+      if (!(await confirmDlg('ほかの人が保存しています', esc(r.error) + '<br>こちらの内容で上書きしますか？'))) return;
+      loading(true, '保存中…'); r = await api(Object.assign(body, { force: true }), 180000);
+    }
+    if (!r.ok) throw new Error(r.error);
+    S.ver = r.vec_ver; setDirty(false); S.under = null;
+    await loadList();
+    S.cur = S.zumens.find(z => z.zumen_id === r.zumen_id) || S.cur;
+    $('zname').textContent = S.cur.name; drawList(); render();
+    toast('保存しました。社内レイアウトの下敷きにも反映されます（開いている人は再読込で）。', 5000);
+  } catch (e) { toast('保存できませんでした：' + e.message, 6000); } finally { loading(false); }
+}
+$('saveBtn').onclick = save;
+
+/* ================= 図面の管理 ================= */
+$('newBtn').onclick = async () => {
+  if (S.dirty && !(await confirmDlg('新しい図面', '保存していない変更があります。捨てて新しい図面を作りますか？'))) return;
+  const r = await dlg({ title: '新しい図面', html: '<label>用紙（1/100）</label><select name="p"><option value="420x297">A3 横（42m×29.7m）</option><option value="297x420">A3 縦</option><option value="594x420">A2 横（59.4m×42m）</option><option value="420x594">A2 縦</option><option value="841x594">A1 横（84.1m×59.4m）</option><option value="594x841">A1 縦</option></select>', buttons: [['やめる', false], ['作る', true]] });
+  if (!r) return;
+  const [w, h] = r.p.split('x').map(Number);
+  S.cur = { zumen_id: '', name: '' }; S.vec = blankVec(w, h); S.ver = 0; S.sel = -1; S.undo = []; S.redo = []; S.under = null; setDirty(true);
+  $('zname').textContent = '（新しい図面・未保存）'; drawList(); fit(); render();
+};
+$('dupBtn').onclick = async () => {
+  if (!S.vec || !S.cur || !S.cur.zumen_id) return toast('複製する図面を選んでください');
+  if (!(await confirmDlg('図面の複製', `「${esc(S.cur.name)}」の今の内容を、新しい図面として保存します。`))) return;
+  S.cur = { zumen_id: '', name: S.cur.name + '（コピー）' }; S.ver = 0; save();
+};
+$('renBtn').onclick = async () => {
+  if (!S.cur || !S.cur.zumen_id) return;
+  const r = await dlg({ title: '名前の変更', html: '<input type="text" name="name" value="' + esc(S.cur.name) + '">', buttons: [['やめる', false], ['変更', true]] });
+  if (!r || !r.name.trim()) return;
+  loading(true);
+  try { const j = await api({ action: 'updateZumen', zumen_id: S.cur.zumen_id, name: r.name.trim() }); if (!j.ok) throw new Error(j.error); await loadList(); S.cur = S.zumens.find(z => z.zumen_id === S.cur.zumen_id) || S.cur; $('zname').textContent = S.cur.name; drawList(); toast('名前を変えました'); }
+  catch (e) { toast(e.message); } finally { loading(false); }
+};
+$('delBtn').onclick = async () => {
+  if (!S.cur || !S.cur.zumen_id) return;
+  if (!(await confirmDlg('図面の削除', `「${esc(S.cur.name)}」を一覧から消します。この図面を使っている案は下敷きが表示されなくなります。<br>（データはスプレッドシートに残ります）`))) return;
+  loading(true);
+  try { const j = await api({ action: 'hideZumen', zumen_id: S.cur.zumen_id }); if (!j.ok) throw new Error(j.error); S.cur = null; S.vec = null; setDirty(false); $('zname').textContent = ''; await loadList(); render(); toast('消しました'); }
+  catch (e) { toast(e.message); } finally { loading(false); }
+};
+$('expBtn').onclick = () => {
+  if (!S.vec) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S.vec, null, 1)], { type: 'application/json' }));
+  a.download = ((S.cur && S.cur.name) || '図面').replace(/[\\/:*?"<>|（）() ]+/g, '_') + '_' + today() + '.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('impBtn').onclick = () => $('impFile').click();
+$('impFile').onchange = async () => {
+  const f = $('impFile').files[0]; $('impFile').value = ''; if (!f || !S.vec) return;
+  try {
+    const v = JSON.parse(await f.text());
+    if (!v || !v.page || !Array.isArray(v.el)) throw new Error('図面データの形式ではありません');
+    if (!(await confirmDlg('読み込む', `今開いている図面の内容を、ファイル「${esc(f.name)}」（要素 ${v.el.length} 個）で置き換えます。保存するまでは反映されません。`))) return;
+    pushUndo(); S.vec = v; S.sel = -1; S.under = null; fit(); render();
+  } catch (e) { toast('読み込めませんでした：' + e.message); }
+};
+
+/* ================= 起動 ================= */
+setTool('sel');
+if (S.token && S.admin) start(); else showLogin();
+</script>
+</body>
+</html>
