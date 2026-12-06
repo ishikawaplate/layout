@@ -67,6 +67,13 @@ aside h3:first-child{margin-top:0}
 #svg{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 #hint{position:absolute;left:10px;bottom:8px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;color:var(--sub);pointer-events:none}
 #zoomInfo{position:absolute;right:10px;bottom:8px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;color:var(--sub)}
+#ftabs{position:absolute;left:10px;top:8px;right:10px;display:flex;gap:4px;flex-wrap:wrap;pointer-events:none;z-index:5}
+#ftabs button{pointer-events:auto;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:16px;padding:3px 11px;font-size:12px;color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+#ftabs button:hover{border-color:var(--main);color:var(--main)}
+#ftabs button.on{background:var(--main);border-color:var(--main);color:#fff}
+#zload{position:absolute;right:10px;top:44px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:3px 8px;font-size:12px;color:#9a3412}
+.grp{font-size:12px;font-weight:bold;color:var(--main-d);margin:8px 0 2px;padding:2px 4px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between}
+.grp:hover{color:var(--main)}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:rgba(255,255,255,.6);font-size:15px;color:var(--main-d)}
 /* ダイアログ */
 .ov{position:fixed;inset:0;background:rgba(30,20,50,.45);display:flex;align-items:flex-start;justify-content:center;padding:5vh 12px;z-index:50;overflow:auto}
@@ -118,7 +125,7 @@ table.t td button{white-space:nowrap}
 
 <form id="login" class="hidden" autocomplete="on">
   <h1>社内レイアウト</h1>
-  <p>新工場の図面に設備を配置して、レイアウト案を作るアプリです（社内専用）。</p>
+  <p>工場の図面を並べて設備を配置し、レイアウト案を作るアプリです（社内専用）。</p>
   <label for="lgName">お名前（保存した人として記録されます）</label>
   <input type="text" id="lgName" maxlength="30" placeholder="例: 大友" autocomplete="name" required>
   <label for="lgPass">パスコード</label>
@@ -140,7 +147,7 @@ table.t td button{white-space:nowrap}
     <span class="sp"></span>
     <button class="ghost sm" id="bCmp">案を比較</button>
     <button class="ghost sm" id="bPrint">印刷・PDF</button>
-    <button class="ghost sm" id="bZumen">図面の管理</button>
+    <button class="ghost sm" id="bZumen" title="この案に並べる工場（図面）を選ぶ">工場の図面</button>
     <button class="ghost sm" id="bEq">設備マスタ</button>
     <button class="ghost sm" id="bReload" title="他の人の更新を読み込む">再読込</button>
     <span class="who" id="who"></span>
@@ -169,7 +176,7 @@ table.t td button{white-space:nowrap}
     <aside id="left">
       <h3>設備を置く <button class="ghost sm" id="bEq2">マスタ</button></h3>
       <input type="text" id="eqSearch" placeholder="設備を検索">
-      <div class="note" style="margin:4px 0 6px">クリックで画面の中央に置きます。</div>
+      <div class="note" style="margin:4px 0 6px">クリックで画面の中央に置きます（先に上のボタンで工場へ移動しておくと便利です）。</div>
       <div id="eqList"></div>
       <h3>区画・壁など</h3>
       <div class="eq" data-generic="wall"><span class="sw" style="background:#6b7280"></span><span class="nm">壁・柱</span><span class="sz">距離計算に含む</span></div>
@@ -180,8 +187,10 @@ table.t td button{white-space:nowrap}
     </aside>
     <div id="stage">
       <svg id="svg" xmlns="http://www.w3.org/2000/svg">
-        <g id="gZumen"></g><g id="gGrid"></g><g id="gItems"></g><g id="gAnn"></g><g id="gOver"></g>
+        <g id="gZumen"></g><g id="gGrid"></g><g id="gItems"></g><g id="gAnn"></g><g id="gLab"></g><g id="gOver"></g>
       </svg>
+      <div id="ftabs"></div>
+      <div id="zload" class="hidden"></div>
       <div id="hint"></div>
       <div id="zoomInfo"></div>
       <div id="loading" class="hidden">読み込み中…</div>
@@ -292,11 +301,18 @@ const st = {
   view: { x: -2000, y: -2000, s: 0.05 }, // s = 画面px / mm
   dirty: false,
   undo: [], redo: [],
-  zumenImg: {},        // zumen_id -> dataUrl
+  zumenImg: {},        // zumen_id -> 画像のURL
+  zvec: {}, _crop: {}, // zumen_id -> 図面データ（ベクター）・表示範囲
   calib: null, temp: null
 };
-const emptyData = () => ({ items: [], dims: [], texts: [] });
-const curZumen = () => D.zumens.find(z => z.zumen_id === (st.plan && st.plan.zumen_id)) || null;
+const emptyData = () => ({ items: [], dims: [], texts: [], sheets: [] });
+// 古い案（図面1枚）は、その図面を左上(0,0)に置いた形に読み替える
+function normData(data, zid) {
+  const d = data ? JSON.parse(JSON.stringify(data)) : emptyData();
+  ['items', 'dims', 'texts'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  if (!Array.isArray(d.sheets)) d.sheets = zid ? [{ zid, x: 0, y: 0 }] : [];
+  return d;
+}
 const mmpp = z => (z && z.mm_per_px > 0 ? z.mm_per_px : 10);
 
 function snapshot() { return JSON.stringify(st.plan.data); }
@@ -344,10 +360,11 @@ async function startApp() {
   try { await loadAll(); } catch (e) { loading(false); toast(String(e.message || e), 6000); return; }
   let last = ''; try { last = localStorage.getItem('layoutLastPlan') || ''; } catch (e) {}
   const p = D.plans.find(x => x.plan_id === last) || D.plans[D.plans.length - 1];
-  if (p) await openPlan(p.plan_id, true); else newLocalPlan('案1', D.zumens[0] ? D.zumens[0].zumen_id : '');
   loading(false);
+  if (p) await openPlan(p.plan_id, true); else await newAllPlan('現状レイアウト', D.zumens.map(z => z.zumen_id));
   renderEqList();
-  if (!D.plans.length && !D.zumens.length) toast('まず「図面の管理」から新工場の図面（PDF）を読み込んでください', 7000);
+  if (!D.zumens.length) toast('まだ図面がありません。管理者が「図面の編集（管理者用）」で登録します', 7000);
+  else if (!D.plans.length) toast('すべての工場の図面を並べました。まず現状の設備を置いて「保存」してください', 8000);
 }
 
 /* ================= 案 ================= */
@@ -357,21 +374,22 @@ function fillPlanSel() {
   $('planSel').innerHTML = opts.join('');
   $('planSel').value = st.plan ? (st.plan.plan_id || '') : '';
 }
-function newLocalPlan(name, zumen_id, data) {
-  st.plan = { plan_id: '', name, zumen_id: zumen_id || '', memo: '', version: 0, data: data || emptyData() };
+function newLocalPlan(name, data) {
+  data = normData(data, '');
+  st.plan = { plan_id: '', name, zumen_id: (data.sheets[0] || {}).zid || '', memo: '', version: 0, data };
   st.sel = null; st.undo = []; st.redo = []; setDirty(!!data);
   fillPlanSel(); afterPlanChange();
 }
 async function openPlan(id, noFit) {
   const p = D.plans.find(x => x.plan_id === id); if (!p) return;
-  st.plan = JSON.parse(JSON.stringify({ plan_id: p.plan_id, name: p.name, zumen_id: p.zumen_id, memo: p.memo, version: p.version, data: p.data || emptyData() }));
-  ['items', 'dims', 'texts'].forEach(k => { if (!Array.isArray(st.plan.data[k])) st.plan.data[k] = []; });
+  st.plan = { plan_id: p.plan_id, name: p.name, zumen_id: p.zumen_id, memo: p.memo, version: p.version, data: normData(p.data, p.zumen_id) };
   st.sel = null; st.undo = []; st.redo = []; setDirty(false);
   try { localStorage.setItem('layoutLastPlan', id); } catch (e) {}
   fillPlanSel(); await afterPlanChange(noFit);
 }
 async function afterPlanChange() {
-  await loadZumenImage();
+  st._zk = null; renderAll(); fitView();
+  await loadSheets();
   renderAll(); fitView();
 }
 $('planSel').onchange = async () => {
@@ -387,14 +405,15 @@ $('bNewPlan').onclick = async () => {
   let v = null;
   const ok = await dlg({ title: '新しい案', html:
     '<label>案の名前</label><input type="text" id="npName" value="案' + (D.plans.length + 1) + '">' +
-    '<label>下に敷く図面</label><select id="npZ">' + zumenOptions(st.plan ? st.plan.zumen_id : (D.zumens[0] || {}).zumen_id) + '</select>' +
-    '<label>中身</label><select id="npFrom"><option value="">空の案</option>' + D.plans.map(p => '<option value="' + esc(p.plan_id) + '">「' + esc(p.name) + '」をコピー</option>').join('') + '</select>' +
-    '<div class="note" style="margin-top:6px">コピーした案は「案を比較」で元の案との違い（移動した設備など）が分かります。</div>',
-    buttons: [{ label: 'キャンセル', value: false }, { label: '作る', value: true, primary: true, check: ov => { v = { name: ov.querySelector('#npName').value.trim() || '無題の案', z: ov.querySelector('#npZ').value, from: ov.querySelector('#npFrom').value }; return true; } }] });
+    '<label>中身</label><select id="npFrom">' + D.plans.map(p => '<option value="' + esc(p.plan_id) + '"' + (st.plan && st.plan.plan_id === p.plan_id ? ' selected' : '') + '>「' + esc(p.name) + '」をコピー</option>').join('') + '<option value=""' + (st.plan && st.plan.plan_id ? '' : ' selected') + '>空の案（工場の図面だけ）</option></select>' +
+    '<div class="note" style="margin-top:6px">ふつうは<b>現状の案をコピー</b>して、設備をドラッグで動かしていきます。コピーした案は「案を比較」で元の案との違い（移動した設備など）が分かります。</div>' +
+    '<div id="npZbox"><label>並べる工場（空の案のとき）</label>' + D.zumens.map(z => '<label style="display:flex;gap:6px;align-items:center;color:var(--text);font-size:13px;margin:2px 0"><input type="checkbox" class="npz" value="' + esc(z.zumen_id) + '" checked style="width:auto">' + esc(shortName(z.name)) + '</label>').join('') + '</div>',
+    onOpen: ov => { const f = () => { ov.querySelector('#npZbox').style.display = ov.querySelector('#npFrom').value ? 'none' : ''; }; ov.querySelector('#npFrom').onchange = f; f(); },
+    buttons: [{ label: 'キャンセル', value: false }, { label: '作る', value: true, primary: true, check: ov => { v = { name: ov.querySelector('#npName').value.trim() || '無題の案', zids: [...ov.querySelectorAll('.npz:checked')].map(i => i.value), from: ov.querySelector('#npFrom').value }; return true; } }] });
   if (!ok) return;
   const src = D.plans.find(p => p.plan_id === v.from);
-  newLocalPlan(v.name, v.z, src ? JSON.parse(JSON.stringify(src.data || emptyData())) : null);
-  setDirty(true); await afterPlanChange();
+  if (src) newLocalPlan(v.name, normData(src.data, src.zumen_id)); else await newAllPlan(v.name, v.zids);
+  setDirty(true);
   toast('「' + v.name + '」を作りました。「保存」を押すと共有されます。');
 };
 $('bPlanSet').onclick = async () => {
@@ -402,26 +421,24 @@ $('bPlanSet').onclick = async () => {
   let v = null;
   const ok = await dlg({ title: '案の設定', html:
     '<label>案の名前</label><input type="text" id="psName" value="' + esc(st.plan.name) + '">' +
-    '<label>下に敷く図面</label><select id="psZ">' + zumenOptions(st.plan.zumen_id) + '</select>' +
     '<label>メモ（印刷にも出ます）</label><textarea id="psMemo" rows="4">' + esc(st.plan.memo) + '</textarea>' +
     (st.plan.plan_id ? '<div class="btns"><button type="button" class="danger sm" id="psDel">この案を削除</button></div>' : ''),
     onOpen: (ov, close) => { const b = ov.querySelector('#psDel'); if (b) b.onclick = () => close('del'); },
-    buttons: [{ label: 'キャンセル', value: false }, { label: '反映', value: true, primary: true, check: ov => { v = { name: ov.querySelector('#psName').value.trim() || '無題の案', z: ov.querySelector('#psZ').value, memo: ov.querySelector('#psMemo').value }; return true; } }] });
+    buttons: [{ label: 'キャンセル', value: false }, { label: '反映', value: true, primary: true, check: ov => { v = { name: ov.querySelector('#psName').value.trim() || '無題の案', memo: ov.querySelector('#psMemo').value }; return true; } }] });
   if (ok === 'del') {
     if (!(await confirmDlg('案の削除', '「' + st.plan.name + '」を削除します。一覧から消えます（スプレッドシートには残ります）。', '削除する'))) return;
     loading(true, '削除中…');
     try { const j = await api({ action: 'hidePlan', plan_id: st.plan.plan_id }); if (!j.ok) throw new Error(j.error); await loadAll(); setDirty(false);
-      if (D.plans.length) await openPlan(D.plans[D.plans.length - 1].plan_id); else newLocalPlan('案1', (D.zumens[0] || {}).zumen_id); toast('削除しました'); }
+      if (D.plans.length) await openPlan(D.plans[D.plans.length - 1].plan_id); else await newAllPlan('現状レイアウト', D.zumens.map(z => z.zumen_id)); toast('削除しました'); }
     catch (e) { toast(String(e.message || e), 6000); } finally { loading(false); }
     return;
   }
   if (!ok) return;
-  const zChanged = v.z !== st.plan.zumen_id;
-  st.plan.name = v.name; st.plan.zumen_id = v.z; st.plan.memo = v.memo; setDirty(true); fillPlanSel();
-  if (zChanged) await afterPlanChange(); else renderAll();
+  st.plan.name = v.name; st.plan.memo = v.memo; setDirty(true); fillPlanSel(); renderAll();
 };
 async function savePlan(asNew, force) {
   if (!st.plan) return;
+  st.plan.zumen_id = (sheetsOf(st.plan.data)[0] || {}).zid || '';
   const body = { action: 'savePlan', plan: { plan_id: asNew ? '' : st.plan.plan_id, name: st.plan.name, zumen_id: st.plan.zumen_id, memo: st.plan.memo, data: st.plan.data }, baseVersion: st.plan.version, force: !!force };
   loading(true, '保存中…');
   try {
@@ -455,145 +472,151 @@ $('bReload').onclick = async () => {
   catch (e) { toast(String(e.message || e), 6000); } finally { loading(false); }
 };
 
-/* ================= 図面 ================= */
-async function loadZumenImage(zid) {
-  zid = zid || (st.plan && st.plan.zumen_id);
-  if (!zid || st.zumenImg[zid]) return;
-  loading(true, '図面を読み込み中…');
-  try { const j = await api({ action: 'getZumenImage', zumen_id: zid }); if (j.ok) st.zumenImg[zid] = j.dataUrl; else toast(j.error); }
-  catch (e) { toast(String(e.message || e)); } finally { loading(false); }
-}
+/* ================= 図面（工場） ================= */
+// 1つの案に複数の工場の図面を並べる。data.sheets = [{zid, x, y}]（図面画像の左上の位置・mm）。設備などは全体の座標。
+const zById = zid => D.zumens.find(z => z.zumen_id === zid) || null;
+const zVer = z => (z.updated_at || z.created_at || '') + '|' + z.px_w + 'x' + z.px_h + '|' + (z.mm_per_px || '');
+const shortName = n => String(n || '').replace(/\s*[（(]レイアウト用[^）)]*[）)]\s*/g, '').trim() || String(n || '');
 function zumenSize(z) { return z ? { w: z.px_w * mmpp(z), h: z.px_h * mmpp(z) } : null; }
-let pdfjsP = null;
-function loadPdfJs() {
-  if (!pdfjsP) pdfjsP = new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(window.pdfjsLib); };
-    s.onerror = () => { pdfjsP = null; rej(new Error('PDFの読み込み部品を取得できませんでした')); };
-    document.head.appendChild(s);
-  });
-  return pdfjsP;
-}
-function canvasToJpeg(c) { return c.toDataURL('image/jpeg', 0.85); }
-$('bZumen').onclick = openZumenDlg;
-function openZumenDlg() {
-  const list = D.zumens.map(z => '<tr><td>' + esc(z.name) + '</td><td>' + (z.mm_per_px ? '設定済み（' + fmtMM(z.px_w * z.mm_per_px) + ' × ' + fmtMM(z.px_h * z.mm_per_px) + '）' : '<span style="color:var(--red)">未設定</span>') +
-    '</td><td>' + esc(z.created_by) + '</td><td style="white-space:nowrap"><button type="button" class="ghost sm" data-use="' + esc(z.zumen_id) + '">この案に敷く</button> <button type="button" class="ghost sm" data-cal="' + esc(z.zumen_id) + '">縮尺合わせ</button> <button type="button" class="ghost sm" data-ren="' + esc(z.zumen_id) + '">名前</button> <button type="button" class="danger sm" data-del="' + esc(z.zumen_id) + '">削除</button></td></tr>').join('');
-  dlg({ title: '図面の管理', wide: true, html:
-    '<div class="note" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 10px;margin-bottom:8px">図面の読み込み・縮尺合わせ・名前の変更・削除は<b>管理者だけ</b>ができます。図面の描き直しは <a href="admin.html" target="_blank">図面の編集（管理者用）</a> から行います。</div>' +
-    (D.zumens.length ? '<table class="t"><tr><th>図面</th><th>縮尺（全体の大きさ）</th><th>登録</th><th></th></tr>' + list + '</table>' : '<p class="note">まだ図面がありません。</p>') +
-    '<h2 style="margin-top:18px">図面を読み込む（PDF・画像）</h2>' +
-    '<div class="note">図面はGoogleドライブに<b>共有なし</b>で保存され、ログインした人だけが見られます。読み込んだあと「縮尺合わせ」で、図面上の2点と実際の長さを指定します。</div>' +
-    '<div class="row2"><div><label>ファイル（PDF／JPG／PNG）</label><input type="file" id="zFile" accept="application/pdf,image/jpeg,image/png"></div><div><label>図面の名前</label><input type="text" id="zName" placeholder="例: 新工場 1階"></div></div>' +
-    '<div class="row2"><div><label>PDFのページ</label><select id="zPage"><option value="1">1</option></select></div><div><label>画質（長い辺のピクセル数）</label><select id="zRes"><option value="3000">標準（3000）</option><option value="4500" selected>細かい（4500）</option><option value="6000">とても細かい（6000・重い）</option></select></div></div>' +
-    '<label>図面の縮尺（PDFのみ）</label><select id="zScale"><option value="">分からない → 読み込み後に「縮尺合わせ」をする</option><option value="50">1/50</option><option value="100">1/100</option><option value="200">1/200</option><option value="300">1/300</option><option value="500">1/500</option></select>' +
-    '<div class="note">PDFが原寸（印刷すると図面どおりの縮尺）で作られている場合だけ選んでください。縮小コピーやスキャンのPDFは「分からない」にして縮尺合わせをします。</div>' +
-    '<div id="zPrev" style="margin-top:8px;max-height:220px;overflow:auto;border:1px solid var(--line);display:none"></div>',
-    onOpen: (ov, close) => {
-      let pdf = null, file = null;
-      const prev = async () => {
-        const box = ov.querySelector('#zPrev'); box.style.display = 'block'; box.textContent = 'プレビュー作成中…';
-        try { const c = await renderSource(file, pdf, +ov.querySelector('#zPage').value, 900); box.innerHTML = ''; c.style.width = '100%'; box.appendChild(c); }
-        catch (e) { box.textContent = String(e.message || e); }
-      };
-      ov.querySelector('#zFile').onchange = async e => {
-        file = e.target.files[0]; pdf = null; if (!file) return;
-        if (!ov.querySelector('#zName').value) ov.querySelector('#zName').value = file.name.replace(/\.[^.]+$/, '');
-        if (file.type === 'application/pdf') {
-          try { const lib = await loadPdfJs(); pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
-            ov.querySelector('#zPage').innerHTML = Array.from({ length: pdf.numPages }, (_, i) => '<option>' + (i + 1) + '</option>').join(''); }
-          catch (err) { toast('PDFを開けませんでした: ' + (err.message || err), 6000); return; }
-        } else ov.querySelector('#zPage').innerHTML = '<option>1</option>';
-        prev();
-      };
-      ov.querySelector('#zPage').onchange = prev;
-      const up = document.createElement('button'); up.type = 'button'; up.className = 'btn'; up.textContent = 'この図面を保存';
-      up.onclick = async () => {
-        if (!file) { toast('ファイルを選んでください'); return; }
-        up.disabled = true; up.textContent = '保存中…（少し時間がかかります）';
-        try {
-          const c = await renderSource(file, pdf, +ov.querySelector('#zPage').value, +ov.querySelector('#zRes').value);
-          const name = ov.querySelector('#zName').value.trim() || file.name;
-          const den = Number(ov.querySelector('#zScale').value) || 0;
-          const mmpp0 = pdf && den && c._paperMmPerPx ? c._paperMmPerPx * den : 0;
-          const j = await api({ action: 'uploadZumen', name, dataUrl: canvasToJpeg(c), px_w: c.width, px_h: c.height, mm_per_px: mmpp0 || '' }, 180000);
-          if (!j.ok) throw new Error(j.error);
-          await loadAll();
-          close(false);
-          if (st.plan) { if (!st.plan.zumen_id) { st.plan.zumen_id = j.zumen_id; setDirty(true); } }
-          const use = st.plan && st.plan.zumen_id === j.zumen_id;
-          if (!use && await confirmDlg('図面を保存しました', 'いま開いている案の下にこの図面を敷きますか？', '敷く')) { st.plan.zumen_id = j.zumen_id; setDirty(true); }
-          await afterPlanChange();
-          if (st.plan.zumen_id === j.zumen_id && !mmpp0) startCalib();
-          else if (mmpp0) toast('縮尺 1/' + den + ' で設定しました（図面全体 ' + fmtMM(c.width * mmpp0) + ' × ' + fmtMM(c.height * mmpp0) + '）。ずれていたら「図面の管理」→「縮尺合わせ」で直せます', 8000);
-        } catch (e) { toast('保存できませんでした: ' + (e.message || e), 7000); up.disabled = false; up.textContent = 'この図面を保存'; }
-      };
-      ov.querySelector('.acts').prepend(up);
-      ov.querySelectorAll('[data-use]').forEach(b => b.onclick = async () => { close(false); st.plan.zumen_id = b.dataset.use; setDirty(true); await afterPlanChange(); });
-      ov.querySelectorAll('[data-cal]').forEach(b => b.onclick = async () => { close(false); if (st.plan.zumen_id !== b.dataset.cal) { st.plan.zumen_id = b.dataset.cal; setDirty(true); await afterPlanChange(); } startCalib(); });
-      ov.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
-        const z = D.zumens.find(x => x.zumen_id === b.dataset.ren); close(false);
-        const n = await promptDlg('図面の名前', '新しい名前', z.name); if (n == null || !n.trim()) return;
-        const j = await api({ action: 'updateZumen', zumen_id: z.zumen_id, name: n.trim() }); if (!j.ok) return toast(j.error);
-        await loadAll(); openZumenDlg();
-      });
-      ov.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-        const z = D.zumens.find(x => x.zumen_id === b.dataset.del); close(false);
-        const used = D.plans.filter(p => p.zumen_id === z.zumen_id).map(p => p.name);
-        if (!(await confirmDlg('図面の削除', '「' + z.name + '」を一覧から消します。' + (used.length ? '使っている案: ' + used.join('、') + '（案の設備は残ります）' : ''), '削除する'))) return openZumenDlg();
-        const j = await api({ action: 'hideZumen', zumen_id: z.zumen_id }); if (!j.ok) return toast(j.error);
-        await loadAll(); renderAll(); openZumenDlg();
-      });
-    },
-    buttons: [{ label: '閉じる', value: false }] });
-}
-async function renderSource(file, pdf, page, longSide) {
-  const c = document.createElement('canvas');
-  if (pdf) {
-    const pg = await pdf.getPage(page);
-    const v1 = pg.getViewport({ scale: 1 });
-    const sc = longSide / Math.max(v1.width, v1.height);
-    const vp = pg.getViewport({ scale: sc });
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: g, viewport: vp }).promise;
-    c._paperMmPerPx = (v1.width / c.width) * 25.4 / 72; // 用紙上の1ピクセルの長さ(mm)
-    return c;
+// 図面の画像はブラウザ（IndexedDB）に保存しておき、2回目からはすぐ表示する。図面が更新されたら読み直す
+const idb = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => { try { const r = indexedDB.open('layoutCache', 1); r.onupgradeneeded = () => r.result.createObjectStore('z'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }));
+  return {
+    get: k => open().then(db => new Promise(res => { try { const q = db.transaction('z').objectStore('z').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } })).catch(() => null),
+    put: (k, v) => open().then(db => new Promise(res => { try { const t = db.transaction('z', 'readwrite'); t.objectStore('z').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); } catch (e) { res(false); } })).catch(() => false)
+  };
+})();
+async function toObjUrl(u) { try { const b = await (await fetch(u)).blob(); return URL.createObjectURL(b); } catch (e) { return u; } }
+async function loadZumenImage(zid) {
+  const z = zById(zid); if (!z || st.zumenImg[zid]) return;
+  const ver = zVer(z);
+  let c = await idb.get(zid);
+  if (!c || c.ver !== ver) {
+    const j = await api({ action: 'getZumenImage', zumen_id: zid }, 120000);
+    if (!j.ok) { toast(j.error || '図面を読み込めませんでした'); return; }
+    let vec = null;
+    if (z.has_vec) { try { const v = await api({ action: 'getZumenVec', zumen_id: zid }); if (v.ok && v.vec) vec = typeof v.vec === 'string' ? JSON.parse(v.vec) : v.vec; } catch (e) { vec = null; } }
+    c = { ver, img: j.dataUrl, vec };
+    idb.put(zid, c);
   }
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('画像を開けませんでした')); i.src = url; });
-    const sc = Math.min(1, longSide / Math.max(img.width, img.height));
-    c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    return c;
-  } finally { URL.revokeObjectURL(url); }
+  st.zvec[zid] = c.vec || null;
+  st.zumenImg[zid] = await toObjUrl(c.img);
 }
-function startCalib() {
-  const z = curZumen(); if (!z) return;
-  setTool('select');
-  st.calib = { pts: [] };
-  hint('縮尺合わせ：図面上で長さが分かっている線の<b>始点</b>をクリック（通り芯や柱の間など。長い線ほど正確）　Escで中止');
-  renderOver();
+// 図面の外枠・表題欄などを除いて、建物のまわりだけを表示する範囲（図面画像の中のmm）
+function zCrop(zid) {
+  const z = zById(zid); if (!z) return null;
+  const S0 = zumenSize(z); const full = { x: 0, y: 0, w: S0.w, h: S0.h };
+  const v = st.zvec[zid]; if (!v || !v.page || !Array.isArray(v.el)) return full;
+  if (st._crop[zid]) return st._crop[zid];
+  let b = null;
+  const add = (x, y) => { if (!isFinite(x) || !isFinite(y)) return; if (!b) b = { a: x, b: y, c: x, d: y }; else { b.a = Math.min(b.a, x); b.b = Math.min(b.b, y); b.c = Math.max(b.c, x); b.d = Math.max(b.d, y); } };
+  v.el.forEach(e => {
+    if (e.t === 'wall' || e.t === 'dim') { add(e.x1, e.y1); add(e.x2, e.y2); }
+    else if (e.t === 'grid') { add(e.x1, e.y1); add(e.x2, e.y2); add(e.bx, e.by); }
+    else if (e.t === 'col') { const s = (e.s || 0) / 2; add(e.x - s, e.y - s); add(e.x + s, e.y + s); }
+    else if (e.t === 'rect' || e.t === 'stair') { add(e.x, e.y); add(e.x + e.w, e.y + e.h); }
+    else if (e.t === 'line' && Array.isArray(e.pts)) e.pts.forEach(q => add(q[0], q[1]));
+    else if (e.t === 'circle') { add(e.x - e.r, e.y - e.r); add(e.x + e.r, e.y + e.r); }
+  });
+  if (!b) return full;
+  const f = S0.w / ((v.page.w || 1) * (v.page.S || 100)), m = 1500;
+  const x1 = Math.max(0, (b.a - m - (v.page.x0 || 0)) * f), y1 = Math.max(0, (b.b - m - (v.page.y0 || 0)) * f);
+  const x2 = Math.min(S0.w, (b.c + m - (v.page.x0 || 0)) * f), y2 = Math.min(S0.h, (b.d + m - (v.page.y0 || 0)) * f);
+  if (!(x2 - x1 > 1000 && y2 - y1 > 1000)) return full;
+  return (st._crop[zid] = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
 }
-async function finishCalib() {
-  const z = curZumen(); const [a, b] = st.calib.pts;
-  const distMM = Math.hypot(b.x - a.x, b.y - a.y);
-  const px = distMM / mmpp(z);
-  st.calib = null; renderOver(); hint('');
-  if (px < 5) { toast('2点が近すぎます。もう一度やり直してください'); return; }
-  const v = await promptDlg('縮尺合わせ', '2点間の実際の長さ（mm）※ 例: 6m なら 6000', '');
-  const real = Number(String(v || '').replace(/[,，\s]/g, ''));
-  if (!(real > 0)) { if (v != null) toast('数字を入力してください'); return; }
-  const n = real / px;
-  loading(true, '保存中…');
-  try {
-    const j = await api({ action: 'updateZumen', zumen_id: z.zumen_id, mm_per_px: n }); if (!j.ok) throw new Error(j.error);
-    z.mm_per_px = n; renderAll(); fitView();
-    toast('縮尺を設定しました。図面全体は ' + fmtMM(z.px_w * n) + ' × ' + fmtMM(z.px_h * n) + ' です', 6000);
-  } catch (e) { toast(String(e.message || e)); } finally { loading(false); }
+function sheetsOf(data) { return data && Array.isArray(data.sheets) ? data.sheets.filter(s => zById(s.zid)) : []; }
+function shRect(sh) { const c = sh && zCrop(sh.zid); return c ? { x: sh.x + c.x, y: sh.y + c.y, w: c.w, h: c.h } : null; }
+function sheetAt(x, y, data) {
+  return sheetsOf(data || (st.plan && st.plan.data)).find(sh => { const r = shRect(sh); return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }) || null;
 }
+function sheetName(sh) { const z = sh && zById(sh.zid); return z ? shortName(z.name) : '工場の外'; }
+function sheetsSvg(sheets, opa, pfx) {
+  return sheets.map((sh, i) => {
+    const z = zById(sh.zid); if (!z) return '';
+    const S0 = zumenSize(z), c = zCrop(sh.zid), url = st.zumenImg[sh.zid], id = (pfx || 'm') + 'cp' + i;
+    return '<g data-sheet="' + esc(sh.zid) + '" transform="translate(' + sh.x + ',' + sh.y + ')" style="pointer-events:none">' +
+      '<clipPath id="' + id + '"><rect x="' + c.x + '" y="' + c.y + '" width="' + c.w + '" height="' + c.h + '"/></clipPath>' +
+      '<rect x="' + c.x + '" y="' + c.y + '" width="' + c.w + '" height="' + c.h + '" fill="#fff"/>' +
+      (url ? '<image href="' + url + '" x="0" y="0" width="' + S0.w + '" height="' + S0.h + '" opacity="' + opa + '" preserveAspectRatio="none" clip-path="url(#' + id + ')"/>'
+        : '<text x="' + (c.x + c.w / 2) + '" y="' + (c.y + c.h / 2) + '" font-size="' + c.w / 22 + '" text-anchor="middle" fill="#a78bfa">図面を読み込み中…</text>') +
+      '<rect x="' + c.x + '" y="' + c.y + '" width="' + c.w + '" height="' + c.h + '" fill="none" stroke="#c4b5fd" stroke-width="1.5" vector-effect="non-scaling-stroke"/></g>';
+  }).join('');
+}
+// 印刷・比較用の工場名（図面の左上の内側）
+function sheetTitles(sheets, fs) {
+  return sheets.map(sh => { const r = shRect(sh); return r ? '<text x="' + (r.x + fs * 0.5) + '" y="' + (r.y + fs * 1.3) + '" font-size="' + fs + '" fill="#5b21b6" stroke="#fff" stroke-width="' + fs * 0.15 + '" paint-order="stroke" style="font-weight:bold;pointer-events:none">' + esc(sheetName(sh)) + '</text>' : ''; }).join('');
+}
+const SHEET_GAP = 8000;
+// 工場を横一列に並べる（「〇〇2階」は同じ工場の1階の下に置く）
+function arrangeSheets(sheets) {
+  let cx = 0; const placed = []; const fl = n => /^(.*?)(\d+)階/.exec(n || '');
+  sheets.forEach(sh => {
+    const z = zById(sh.zid), c = zCrop(sh.zid); if (!z || !c) return;
+    const m = fl(z.name);
+    const base = m && m[2] !== '1' ? placed.find(p => { const q = fl(zById(p.zid).name); return q && q[1] === m[1] && q[2] === '1'; }) : null;
+    if (base) { const br = shRect(base); sh.x = Math.round((br.x - c.x) / 1000) * 1000; sh.y = Math.round((br.y + br.h + SHEET_GAP - c.y) / 1000) * 1000; }
+    else { sh.x = Math.round((cx - c.x) / 1000) * 1000; sh.y = Math.round(-c.y / 1000) * 1000; cx = sh.x + c.x + c.w + SHEET_GAP; }
+    placed.push(sh);
+  });
+}
+function sheetMembers(sh) {
+  const r = shRect(sh), d = st.plan.data; const inR = (x, y) => r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  return { items: d.items.filter(i => inR(i.x, i.y)), dims: d.dims.filter(q => inR((q.x1 + q.x2) / 2, (q.y1 + q.y2) / 2)), texts: d.texts.filter(t => inR(t.x, t.y)) };
+}
+function shiftMembers(m, dx, dy) {
+  m.items.forEach(i => { i.x += dx; i.y += dy; });
+  m.dims.forEach(q => { q.x1 += dx; q.x2 += dx; q.y1 += dy; q.y2 += dy; });
+  m.texts.forEach(t => { t.x += dx; t.y += dy; });
+}
+async function loadSheets(data) {
+  const need = sheetsOf(data || (st.plan && st.plan.data)).map(s => s.zid).filter(z => !st.zumenImg[z]);
+  for (let i = 0; i < need.length; i++) {
+    $('zload').textContent = '図面を読み込み中… ' + (i + 1) + '/' + need.length; $('zload').classList.remove('hidden');
+    try { await loadZumenImage(need[i]); } catch (e) { toast(String(e.message || e)); }
+    if (st.plan) { renderZumen(); applyView(); renderLists(); }
+  }
+  $('zload').classList.add('hidden');
+}
+async function newAllPlan(name, zids) {
+  const data = emptyData(); data.sheets = zids.map(z => ({ zid: z, x: 0, y: 0 }));
+  loading(true, '図面を読み込み中…（初回は少し時間がかかります）');
+  try { await loadSheets(data); } finally { loading(false); }
+  arrangeSheets(data.sheets);
+  newLocalPlan(name, data);
+}
+$('bZumen').onclick = openSheetDlg;
+async function openSheetDlg() {
+  if (!st.plan) return;
+  const cur = new Set(sheetsOf(st.plan.data).map(s => s.zid));
+  let v = null;
+  const ok = await dlg({ title: 'この案に並べる工場（図面）', wide: true, html:
+    '<div class="note">チェックした工場の図面を並べて表示します。外しても、その工場に置いた設備は消えません（「工場の外」に残ります）。</div>' +
+    (D.zumens.length ? '<table class="t" style="margin-top:8px"><tr><th></th><th>図面</th><th>用紙の大きさ（実寸）</th><th>最終更新</th></tr>' + D.zumens.map(z => '<tr><td><input type="checkbox" class="shc" value="' + esc(z.zumen_id) + '"' + (cur.has(z.zumen_id) ? ' checked' : '') + ' style="width:auto"></td><td>' + esc(z.name) + '</td><td>' + fmtMM(z.px_w * mmpp(z)) + ' × ' + fmtMM(z.px_h * mmpp(z)) + '</td><td>' + esc(z.updated_by || z.created_by || '') + ' ' + esc((z.updated_at || z.created_at || '').slice(5, 16)) + '</td></tr>').join('') + '</table>' : '<p class="note">まだ図面がありません。</p>') +
+    '<label style="color:var(--text);font-size:13px;margin-top:10px"><input type="checkbox" id="shArr" style="width:auto"> 工場を横一列に並べ直す（置いた設備も工場と一緒に動きます）</label>' +
+    '<div class="note">工場の位置は、図面の上の<b style="color:var(--main)">紫の名札</b>をドラッグしても動かせます（設備も一緒に動きます）。</div>' +
+    '<div class="note" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 10px;margin-top:10px">図面そのものの読み込み・描き直し・名前の変更・削除は<b>管理者だけ</b>ができます → <a href="admin.html" target="_blank">図面の編集（管理者用）</a></div>',
+    buttons: [{ label: 'キャンセル', value: false }, { label: '反映', value: true, primary: true, check: ov => { v = { zids: [...ov.querySelectorAll('.shc:checked')].map(i => i.value), arr: ov.querySelector('#shArr').checked }; return true; } }] });
+  if (!ok) return;
+  const d = st.plan.data;
+  const keep = sheetsOf(d).filter(s => v.zids.includes(s.zid));
+  const add = v.zids.filter(z => !keep.some(s => s.zid === z)).map(z => ({ zid: z, x: 0, y: 0 }));
+  if (add.length) { loading(true, '図面を読み込み中…'); try { await loadSheets({ sheets: add }); } finally { loading(false); } }
+  pushUndo();
+  let right = keep.length ? Math.max(...keep.map(s => { const r = shRect(s); return r.x + r.w; })) : -SHEET_GAP;
+  const top = keep.length ? Math.min(...keep.map(s => shRect(s).y)) : 0;
+  add.forEach(sh => { const c = zCrop(sh.zid); sh.x = Math.round((right + SHEET_GAP - c.x) / 1000) * 1000; sh.y = Math.round((top - c.y) / 1000) * 1000; right = sh.x + c.x + c.w; });
+  const order = z => D.zumens.findIndex(x => x.zumen_id === z);
+  d.sheets = keep.concat(add).sort((a, b) => order(a.zid) - order(b.zid));
+  if (v.arr) {
+    const mem = d.sheets.map(sh => [sh, sheetMembers(sh), sh.x, sh.y]);
+    arrangeSheets(d.sheets);
+    mem.forEach(([sh, m, x0, y0]) => shiftMembers(m, sh.x - x0, sh.y - y0));
+  }
+  renderAll(); fitView(true);
+}
+function finishCalib() { st.calib = null; renderOver(); hint(''); }
 
 /* ================= 設備マスタ ================= */
 function renderEqList() {
@@ -1036,11 +1059,10 @@ function clearances(it) {
   });
   return res;
 }
-function contentBounds(data, zid) {
-  const z = D.zumens.find(x => x.zumen_id === zid);
+function contentBounds(data) {
   let b = null;
   const add = (x1, y1, x2, y2) => { if (!b) b = { minx: x1, miny: y1, maxx: x2, maxy: y2 }; else { b.minx = Math.min(b.minx, x1); b.miny = Math.min(b.miny, y1); b.maxx = Math.max(b.maxx, x2); b.maxy = Math.max(b.maxy, y2); } };
-  if (z) { const s = zumenSize(z); add(0, 0, s.w, s.h); }
+  sheetsOf(data).forEach(sh => { const r = shRect(sh); if (r) add(r.x, r.y, r.x + r.w, r.y + r.h); });
   (data.items || []).forEach(i => { const a = aabb(i); add(a.minx, a.miny, a.maxx, a.maxy); });
   (data.dims || []).forEach(d => add(Math.min(d.x1, d.x2), Math.min(d.y1, d.y2), Math.max(d.x1, d.x2), Math.max(d.y1, d.y2)));
   (data.texts || []).forEach(t => add(t.x, t.y - (t.size || 500), t.x + (t.size || 500) * String(t.text).length, t.y));
@@ -1081,32 +1103,65 @@ function textSvg(t, sel) {
   const fs = t.size || 500;
   return '<text data-text="' + esc(t.id) + '" x="' + t.x + '" y="' + t.y + '" font-size="' + fs + '" fill="' + safeColor(t.color, '#1e3a8a') + '" stroke="#fff" stroke-width="' + fs * 0.12 + '" paint-order="stroke" style="cursor:move;font-weight:bold' + (sel ? ';text-decoration:underline' : '') + '">' + esc(t.text) + '</text>';
 }
-function zumenSvg(zid, opa) {
-  const z = D.zumens.find(x => x.zumen_id === zid); const url = st.zumenImg[zid];
-  if (!z || !url) return '';
-  const s = zumenSize(z);
-  return '<image href="' + url + '" x="0" y="0" width="' + s.w + '" height="' + s.h + '" opacity="' + opa + '" preserveAspectRatio="none" style="pointer-events:none"/>' +
-    '<rect x="0" y="0" width="' + s.w + '" height="' + s.h + '" fill="none" stroke="#c4b5fd" stroke-width="1" vector-effect="non-scaling-stroke" style="pointer-events:none"/>';
-}
-
 const svg = $('svg');
 function svgSize() { const r = svg.getBoundingClientRect(); return { w: r.width || 800, h: r.height || 600, l: r.left, t: r.top }; }
 function applyView() {
   const sz = svgSize(), v = st.view;
   svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + sz.w / v.s + ' ' + sz.h / v.s);
   $('zoomInfo').textContent = '画面1cm ≒ ' + fmtMM(37.8 / v.s);
-  renderGrid(); renderAnn(); renderOver();
+  renderGrid(); renderAnn(); renderLabels(); renderOver(); renderTabs();
 }
 function toWorld(cx, cy) { const sz = svgSize(); return { x: st.view.x + (cx - sz.l) / st.view.s, y: st.view.y + (cy - sz.t) / st.view.s }; }
 function viewCenter() { const sz = svgSize(); return { x: st.view.x + sz.w / st.view.s / 2, y: st.view.y + sz.h / st.view.s / 2 }; }
-function fitView() {
-  if (!st.plan) return;
-  const b = contentBounds(st.plan.data, st.plan.zumen_id); const sz = svgSize();
-  const w = b.maxx - b.minx, h = b.maxy - b.miny, m = 0.05;
-  const s = Math.min(sz.w / (w * (1 + 2 * m)), sz.h / (h * (1 + 2 * m)));
-  st.view = { s, x: b.minx - (sz.w / s - w) / 2, y: b.miny - (sz.h / s - h) / 2 };
-  applyView();
+function fitBounds(b, anim, topPad) {
+  const sz = svgSize(); const tp = topPad == null ? 72 : topPad; // 上の工場ボタンのぶん
+  const w = b.maxx - b.minx, h = b.maxy - b.miny, m = 0.04;
+  const s = Math.max(0.002, Math.min(5, Math.min(sz.w / (w * (1 + 2 * m)), (sz.h - tp) / (h * (1 + 2 * m)))));
+  animView({ s, x: b.minx - (sz.w / s - w) / 2, y: b.miny - tp / s - ((sz.h - tp) / s - h) / 2 }, anim);
 }
+function animView(to, anim) {
+  cancelAnimationFrame(st._anim);
+  if (!anim) { st.view = to; applyView(); return; }
+  const fr = Object.assign({}, st.view), t0 = performance.now(), DUR = 280;
+  const step = now => {
+    let t = Math.min(1, (now - t0) / DUR); t = 1 - Math.pow(1 - t, 3);
+    const sz = svgSize();
+    const c0 = { x: fr.x + sz.w / fr.s / 2, y: fr.y + sz.h / fr.s / 2 }, c1 = { x: to.x + sz.w / to.s / 2, y: to.y + sz.h / to.s / 2 };
+    const s = Math.exp(Math.log(fr.s) + (Math.log(to.s) - Math.log(fr.s)) * t);
+    const cx = c0.x + (c1.x - c0.x) * t, cy = c0.y + (c1.y - c0.y) * t;
+    st.view = { s, x: cx - sz.w / s / 2, y: cy - sz.h / s / 2 }; applyView();
+    if (t < 1) st._anim = requestAnimationFrame(step);
+  };
+  st._anim = requestAnimationFrame(step);
+}
+function fitView(anim) { if (!st.plan) return; fitBounds(contentBounds(st.plan.data), anim); }
+function fitSheet(zid) {
+  const sh = sheetsOf(st.plan.data).find(s => s.zid === zid); const r = shRect(sh); if (!r) return;
+  fitBounds({ minx: r.x, miny: r.y, maxx: r.x + r.w, maxy: r.y + r.h }, true, 74);
+}
+// 図面の上の紫の名札（クリックで拡大、ドラッグで工場ごと移動）
+function renderLabels() {
+  if (!st.plan) return; const s = st.view.s, fs = 13 / s;
+  $('gLab').innerHTML = sheetsOf(st.plan.data).map(sh => {
+    const r = shRect(sh); if (!r) return ''; const nm = sheetName(sh); const w = (nm.length * 13.5 + 18) / s, h = 22 / s;
+    return '<g data-shlab="' + esc(sh.zid) + '" style="cursor:pointer"><title>クリック：この工場を大きく表示／ドラッグ：工場ごと移動</title>' +
+      '<rect x="' + r.x + '" y="' + (r.y - h - 3 / s) + '" width="' + w + '" height="' + h + '" rx="' + 5 / s + '" fill="#7c3aed"/>' +
+      '<text x="' + (r.x + 9 / s) + '" y="' + (r.y - 3 / s - h * 0.3) + '" font-size="' + fs + '" fill="#fff" style="font-weight:bold;pointer-events:none">' + esc(nm) + '</text></g>';
+  }).join('');
+}
+// 上の工場ボタン（いま見ている工場を色付き）
+function renderTabs() {
+  if (!st.plan) return;
+  const shs = sheetsOf(st.plan.data); const sz = svgSize(); const c = viewCenter();
+  const cur = sheetAt(c.x, c.y); const r = cur && shRect(cur);
+  const onZ = r && sz.w / st.view.s < r.w * 2.2 && sz.h / st.view.s < r.h * 3 ? cur.zid : '';
+  const key = shs.map(x => x.zid + sheetName(x)).join() + '|' + onZ;
+  if (key === st._tabKey) return; st._tabKey = key;
+  $('ftabs').innerHTML = (shs.length ? '<button data-ft="" title="すべての工場を表示（0キー）"' + (onZ ? '' : ' class="on"') + '>全体</button>' : '') +
+    shs.map((x, i) => '<button data-ft="' + esc(x.zid) + '" title="' + (i < 9 ? (i + 1) + 'キー' : '') + '"' + (onZ === x.zid ? ' class="on"' : '') + '>' + esc(sheetName(x)) + '</button>').join('') +
+    (shs.length ? '' : '<button data-ft="?">＋ 工場の図面を並べる</button>');
+}
+$('ftabs').addEventListener('click', e => { const b = e.target.closest('[data-ft]'); if (!b) return; if (b.dataset.ft === '?') openSheetDlg(); else if (b.dataset.ft) fitSheet(b.dataset.ft); else fitView(true); });
 function renderGrid() {
   if (!$('cGrid').checked) { $('gGrid').innerHTML = ''; return; }
   const sz = svgSize(), v = st.view; const x2 = v.x + sz.w / v.s, y2 = v.y + sz.h / v.s;
@@ -1117,7 +1172,12 @@ function renderGrid() {
   $('gGrid').innerHTML = '<path d="' + p + '" stroke="#ede9fe" stroke-width="1" vector-effect="non-scaling-stroke" fill="none" style="pointer-events:none"/><path d="' + P + '" stroke="#c4b5fd" stroke-width="1" vector-effect="non-scaling-stroke" fill="none" style="pointer-events:none"/>' +
     '<text x="' + (v.x + 6 / v.s) + '" y="' + (y2 - 6 / v.s) + '" font-size="' + 11 / v.s + '" fill="#8b5cf6" style="pointer-events:none">グリッド: 細線 ' + fmtMM(minor) + ' ／ 太線 ' + fmtMM(major) + '</text>';
 }
-function renderZumen() { $('gZumen').innerHTML = st.plan ? zumenSvg(st.plan.zumen_id, $('rOpa').value / 100) : ''; }
+function renderZumen() {
+  if (!st.plan) { $('gZumen').innerHTML = ''; return; }
+  const shs = sheetsOf(st.plan.data); const k = JSON.stringify(shs) + '|' + shs.map(x => (st.zumenImg[x.zid] ? 1 : 0) + (st.zvec[x.zid] ? 'v' : '')).join('');
+  if (k === st._zk) return; st._zk = k;
+  $('gZumen').innerHTML = sheetsSvg(shs, $('rOpa').value / 100, 'm');
+}
 let bad = new Set();
 function renderItems() {
   bad = badSet();
@@ -1156,9 +1216,12 @@ function renderAll() {
 function renderLists() {
   const items = st.plan.data.items;
   $('itemCount').textContent = items.length + '件' + (bad.size ? '・重なり' + bad.size : '');
-  $('itemList').innerHTML = items.map(it => '<div class="it' + (st.sel && st.sel.id === it.id ? ' sel' : '') + (bad.has(it.id) ? ' bad' : '') + '" data-id="' + esc(it.id) + '"><span>' + esc(it.name) + '</span><span>' + r1(it.w) + '×' + r1(it.d) + '</span></div>').join('') || '<div class="note">まだ何も置いていません</div>';
+  const row = it => '<div class="it' + (st.sel && st.sel.id === it.id ? ' sel' : '') + (bad.has(it.id) ? ' bad' : '') + '" data-id="' + esc(it.id) + '"><span>' + esc(it.name) + '</span><span>' + r1(it.w) + '×' + r1(it.d) + '</span></div>';
+  const g = new Map(); sheetsOf(st.plan.data).forEach(sh => g.set(sh.zid, [])); g.set('', []);
+  items.forEach(it => { const sh = sheetAt(it.x, it.y); g.get(sh ? sh.zid : '').push(it); });
+  $('itemList').innerHTML = items.length ? [...g].filter(([, a]) => a.length).map(([k, a]) => '<div class="grp"' + (k ? ' data-ft="' + esc(k) + '" title="クリックでこの工場へ"' : '') + '><span>' + esc(k ? sheetName({ zid: k }) : '工場の外') + '</span><span>' + a.length + '件</span></div>' + a.map(row).join('')).join('') : '<div class="note">まだ何も置いていません</div>';
 }
-$('itemList').onclick = e => { const el = e.target.closest('[data-id]'); if (!el) return; st.sel = { type: 'item', id: el.dataset.id }; centerOn(selItem()); renderAll(); };
+$('itemList').onclick = e => { const gp = e.target.closest('.grp[data-ft]'); if (gp) { fitSheet(gp.dataset.ft); return; } const el = e.target.closest('[data-id]'); if (!el) return; st.sel = { type: 'item', id: el.dataset.id }; centerOn(selItem()); renderAll(); };
 function centerOn(it) { if (!it) return; const sz = svgSize(); const v = st.view; const vx = v.x, vy = v.y, vw = sz.w / v.s, vh = sz.h / v.s; if (it.x < vx || it.x > vx + vw || it.y < vy || it.y > vy + vh) { v.x = it.x - vw / 2; v.y = it.y - vh / 2; } }
 const selItem = () => st.sel && st.sel.type === 'item' ? st.plan.data.items.find(i => i.id === st.sel.id) : null;
 
@@ -1166,14 +1229,15 @@ const selItem = () => st.sel && st.sel.type === 'item' ? st.plan.data.items.find
 function renderProp() {
   const P = $('prop');
   const it = selItem();
-  const z = curZumen();
-  const planInfo = '<h3>この案</h3><div class="note"><b>' + esc(st.plan.name) + '</b><br>図面: ' + (z ? esc(z.name) + (z.mm_per_px ? '' : ' <span style="color:var(--red)">（縮尺未設定 → 「図面の管理」で縮尺合わせ）</span>') : 'なし') +
+  const shs = sheetsOf(st.plan.data);
+  const planInfo = '<h3>この案</h3><div class="note"><b>' + esc(st.plan.name) + '</b><br>工場: ' + (shs.length ? shs.map(x => esc(sheetName(x))).join('、') : 'なし（「工場の図面」で追加）') +
     (st.plan.plan_id ? '<br>版 ' + st.plan.version + '・' + esc((D.plans.find(p => p.plan_id === st.plan.plan_id) || {}).updated_by || '') : '<br><span style="color:#b45309">まだ保存していません</span>') +
     (st.plan.memo ? '<br>メモ: ' + esc(st.plan.memo) : '') + '</div>';
-  const help = '<h3>操作</h3><div class="note">・ドラッグで移動、○をドラッグで回転（Shiftで自由角度）<br>・矢印キーで少しずつ移動（Shiftで大きく）<br>・R：90°回転　Delete：削除　Ctrl+D：複製<br>・ホイールで拡大縮小、何もない所をドラッグで画面移動<br>・赤枠は他の設備と重なっています<br>・選択すると上下左右の空き（通路幅）を表示（90cm未満は赤）</div>';
+  const help = '<h3>操作</h3><div class="note">・上の工場ボタン（数字キー 1〜）でその工場へ、「全体」（0キー）で全工場<br>・紫の名札：クリックで拡大、ドラッグで工場ごと移動<br>・設備は工場をまたいでそのままドラッグできます（画面の端に持っていくと自動で動きます。ホイールで縮小しながらでもOK）<br>・何もない所をダブルクリックでその工場を拡大<br>・ドラッグで移動、○をドラッグで回転（Shiftで自由角度）<br>・矢印キーで少しずつ移動（Shiftで大きく）<br>・R：90°回転　Delete：削除　Ctrl+D：複製<br>・ホイールで拡大縮小、何もない所をドラッグで画面移動<br>・赤枠は他の設備と重なっています<br>・選択すると上下左右の空き（通路幅）を表示（90cm未満は赤）</div>';
   if (it) {
     const m = it.eq_id && D.equipments.find(e => e.eq_id === it.eq_id);
     P.innerHTML = '<h3>選択中の' + (it.kind === 'wall' ? '壁・柱' : it.kind === 'zone' ? '区画' : '設備') + '</h3>' +
+      '<div class="note">場所: <b>' + esc(sheetName(sheetAt(it.x, it.y))) + '</b></div>' +
       '<label>名前</label><input type="text" data-p="name" value="' + esc(it.name) + '">' +
       '<div class="row2"><div><label>幅 (mm)</label><input type="number" data-p="w" value="' + r1(it.w) + '"></div><div><label>奥行き (mm)</label><input type="number" data-p="d" value="' + r1(it.d) + '"></div></div>' +
       '<div class="row2"><div><label>中心X (mm)</label><input type="number" data-p="x" value="' + r1(it.x) + '"></div><div><label>中心Y (mm)</label><input type="number" data-p="y" value="' + r1(it.y) + '"></div></div>' +
@@ -1262,6 +1326,8 @@ svg.addEventListener('pointerdown', e => {
   }
   const tg = e.target;
   if (tg.closest('[data-rot]')) { const it = selItem(); pushUndo(); drag = { type: 'rot', it }; return; }
+  const sl = tg.closest('[data-shlab]');
+  if (sl) { const sh = sheetsOf(st.plan.data).find(x => x.zid === sl.dataset.shlab); if (sh) { drag = { type: 'sheet', sh, w0: w, x0: sh.x, y0: sh.y, mem: sheetMembers(sh), moved: false, snap0: JSON.stringify(st.plan.data), sx: e.clientX, sy: e.clientY }; return; } }
   const ig = tg.closest('[data-id]'), dg = tg.closest('[data-dim]'), tt = tg.closest('[data-text]');
   if (tt) { st.sel = { type: 'text', id: tt.dataset.text }; const t = st.plan.data.texts.find(x => x.id === st.sel.id); drag = { type: 'text', t, ox: w.x - t.x, oy: w.y - t.y, moved: false }; renderAnn(); renderProp(); renderLists(); renderOver(); return; }
   if (dg) { st.sel = { type: 'dim', id: dg.dataset.dim }; renderAnn(); renderProp(); renderLists(); renderOver(); return; }
@@ -1274,7 +1340,7 @@ svg.addEventListener('pointerdown', e => {
   drag = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: st.view.x, vy: st.view.y };
 });
 svg.addEventListener('contextmenu', e => e.preventDefault());
-svg.addEventListener('pointermove', e => {
+function onMove(e) {
   if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const w = toWorld(e.clientX, e.clientY);
   if (!drag) {
@@ -1286,6 +1352,14 @@ svg.addEventListener('pointermove', e => {
   if (drag.type === 'pan') { st.view.x = drag.vx - (e.clientX - drag.sx) / st.view.s; st.view.y = drag.vy - (e.clientY - drag.sy) / st.view.s; applyView(); return; }
   if (drag.type === 'line') { const p = snapPoint(w, e.shiftKey ? { x: st.temp.x1, y: st.temp.y1 } : null); st.temp.x2 = p.x; st.temp.y2 = p.y; renderOver(); return; }
   if (drag.type === 'text') { if (!drag.moved) { pushUndo(); drag.moved = true; } drag.t.x = w.x - drag.ox; drag.t.y = w.y - drag.oy; renderAnn(); return; }
+  if (drag.type === 'sheet') {
+    if (!drag.moved) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return; st.undo.push(drag.snap0); st.redo = []; setDirty(true); drag.moved = true; }
+    const nx = Math.round((drag.x0 + w.x - drag.w0.x) / 500) * 500, ny = Math.round((drag.y0 + w.y - drag.w0.y) / 500) * 500;
+    const dx = nx - drag.sh.x, dy = ny - drag.sh.y; if (!dx && !dy) return;
+    drag.sh.x = nx; drag.sh.y = ny; shiftMembers(drag.mem, dx, dy);
+    const g = $('gZumen').querySelector('[data-sheet="' + drag.sh.zid + '"]'); if (g) g.setAttribute('transform', 'translate(' + nx + ',' + ny + ')');
+    st._zk = null; renderItems(); renderAnn(); renderLabels(); renderOver(); return;
+  }
   if (drag.type === 'rot') {
     const it = drag.it; let a = Math.atan2(w.x - it.x, -(w.y - it.y)) * 180 / Math.PI;
     if (!e.shiftKey) a = Math.round(a / 15) * 15;
@@ -1308,13 +1382,36 @@ svg.addEventListener('pointermove', e => {
       nx += dx; ny += dy;
     }
     it.x = Math.round(nx); it.y = Math.round(ny);
+    const sh = sheetAt(it.x, it.y);
+    if (sh !== drag.lastSh || !drag.hinted) { drag.lastSh = sh; drag.hinted = true; if (st.tool === 'select') hint('場所: <b>' + esc(sheetName(sh)) + '</b>'); }
     renderItems(); renderOver();
   }
+}
+// 設備や工場をドラッグ中に画面の端へ来たら、自動で画面を動かす
+let edgeT = null, lastMv = null;
+function edgeDir(p) { const sz = svgSize(), M = 30; return { x: p.clientX < sz.l + M ? -1 : p.clientX > sz.l + sz.w - M ? 1 : 0, y: p.clientY < sz.t + M ? -1 : p.clientY > sz.t + sz.h - M ? 1 : 0 }; }
+svg.addEventListener('pointermove', e => {
+  onMove(e);
+  if (!drag || (drag.type !== 'move' && drag.type !== 'sheet')) return;
+  lastMv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey };
+  const d0 = edgeDir(lastMv);
+  if ((d0.x || d0.y) && !edgeT) edgeT = setInterval(() => {
+    const dd = lastMv && edgeDir(lastMv);
+    if (!drag || (drag.type !== 'move' && drag.type !== 'sheet') || !dd || (!dd.x && !dd.y)) { clearInterval(edgeT); edgeT = null; return; }
+    st.view.x += dd.x * 12 / st.view.s; st.view.y += dd.y * 12 / st.view.s; applyView(); onMove(lastMv);
+  }, 30);
+});
+svg.addEventListener('dblclick', e => {
+  if (!st.plan || st.tool !== 'select' || e.target.closest('[data-id],[data-dim],[data-text],[data-shlab]')) return;
+  const w = toWorld(e.clientX, e.clientY); const sh = sheetAt(w.x, w.y); if (sh) fitSheet(sh.zid);
 });
 function endPtr(e) {
   ptrs.delete(e.pointerId);
+  if (edgeT) { clearInterval(edgeT); edgeT = null; }
   if (!drag) return;
   const d = drag; drag = null;
+  if (d.type === 'sheet') { if (!d.moved) fitSheet(d.sh.zid); else { st._zk = null; renderAll(); } return; }
+  if (d.type === 'move' && st.tool === 'select') hint('');
   if (d.type === 'line') {
     if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) { st.temp.wait = true; renderOver(); return; } // クリック→クリック方式
     finishLine();
@@ -1354,7 +1451,8 @@ document.addEventListener('keydown', e => {
   if (k === 'm' || k === 'M') return setTool('measure');
   if (k === 'd' || k === 'D') return setTool('dim');
   if (k === 't' || k === 'T') return setTool('text');
-  if (k === 'f' || k === 'F') return fitView();
+  if (k === 'f' || k === 'F') return fitView(true);
+  if (/^[0-9]$/.test(k) && st.plan) { const i = +k; if (!i) fitView(true); else { const sh = sheetsOf(st.plan.data)[i - 1]; if (sh) fitSheet(sh.zid); } return; }
   const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (mv) {
     const it = selItem(); if (!it) return; e.preventDefault();
@@ -1363,9 +1461,9 @@ document.addEventListener('keydown', e => {
     it.x += mv[0] * step; it.y += mv[1] * step; renderItems(); renderOver();
   }
 });
-$('bUndo').onclick = doUndo; $('bRedo').onclick = doRedo; $('bFit').onclick = fitView;
+$('bUndo').onclick = doUndo; $('bRedo').onclick = doRedo; $('bFit').onclick = () => fitView(true);
 $('cGrid').onchange = renderGrid; $('cClear').onchange = renderOver;
-$('rOpa').oninput = renderZumen;
+$('rOpa').oninput = () => $('gZumen').querySelectorAll('image').forEach(i => i.setAttribute('opacity', $('rOpa').value / 100));
 $('bShowLeft').onclick = () => { $('main').classList.toggle('showLeft'); $('main').classList.remove('showRight'); };
 $('bShowRight').onclick = () => { $('main').classList.toggle('showRight'); $('main').classList.remove('showLeft'); };
 if (window.innerWidth > 900) document.querySelectorAll('.narrowOnly').forEach(b => b.classList.add('hidden'));
@@ -1383,7 +1481,7 @@ $('bCmp').onclick = async () => {
   await drawCmp(true);
 };
 function cmpPlans() {
-  const arr = D.plans.map(p => ({ key: p.plan_id, name: p.name, zumen_id: p.zumen_id, data: p.data || emptyData(), cur: false }));
+  const arr = D.plans.map(p => ({ key: p.plan_id, name: p.name, zumen_id: p.zumen_id, data: normData(p.data, p.zumen_id), cur: false }));
   if (st.plan) {
     const k = st.plan.plan_id || '__cur';
     const ex = arr.find(a => a.key === k);
@@ -1399,19 +1497,25 @@ function diffPlans(A, B) {
   B.items.forEach(j => { if (!ma.has(j.id)) onlyB.push(j); });
   return { moved, onlyA, onlyB };
 }
-function planSvg(p, df, side, s) {
+function planSvg(p, df, side, s, pfx) {
   const movedIds = new Set(df.moved.map(m => m[0].id));
   const only = new Set((side === 'A' ? df.onlyA : df.onlyB).map(i => i.id));
-  return shapeDefs(usedShapeIds(p.data.items)) + zumenSvg(p.zumen_id, 0.5) + p.data.items.map(it => itemSvg(it, movedIds.has(it.id) ? { stroke: '#f59e0b' } : only.has(it.id) ? { stroke: side === 'A' ? '#ef4444' : '#10b981' } : {})).join('') +
+  return shapeDefs(usedShapeIds(p.data.items)) + sheetsSvg(sheetsOf(p.data), 0.5, pfx || ('c' + side)) + sheetTitles(sheetsOf(p.data), 14 / s) + p.data.items.map(it => itemSvg(it, movedIds.has(it.id) ? { stroke: '#f59e0b' } : only.has(it.id) ? { stroke: side === 'A' ? '#ef4444' : '#10b981' } : {})).join('') +
     (p.data.dims || []).map(d => dimSvg(d, s, false)).join('') + (p.data.texts || []).map(t => textSvg(t)).join('');
 }
 async function drawCmp(fit) {
   const L = cmpPlans(); const A = L.find(p => p.key === $('cmpA').value), B = L.find(p => p.key === $('cmpB').value);
-  for (const z of [A.zumen_id, B.zumen_id]) if (z) await loadZumenImage(z);
+  for (const sh of sheetsOf(A.data).concat(sheetsOf(B.data))) await loadZumenImage(sh.zid);
   const df = diffPlans(A.data, B.data);
+  if (fit) { // 横長（工場を横に並べた案）のときは上下に並べて比べる
+    const a0 = contentBounds(A.data), b0 = contentBounds(B.data);
+    const wide = (Math.max(a0.maxx, b0.maxx) - Math.min(a0.minx, b0.minx)) / Math.max(1, Math.max(a0.maxy, b0.maxy) - Math.min(a0.miny, b0.miny)) > 1.4;
+    const pn = $('cmp').querySelector('.panes'); pn.style.gridTemplateColumns = wide ? '1fr' : ''; pn.style.gridTemplateRows = wide ? '1fr 1fr' : '';
+    $('cmp').querySelectorAll('.pane').forEach(x => { x.style.borderBottom = wide ? '1px solid var(--line)' : ''; });
+  }
   const el = $('svgA'), r = el.getBoundingClientRect();
   if (fit || !cmp.v) {
-    const a = contentBounds(A.data, A.zumen_id), b = contentBounds(B.data, B.zumen_id);
+    const a = contentBounds(A.data), b = contentBounds(B.data);
     const bb = { minx: Math.min(a.minx, b.minx), miny: Math.min(a.miny, b.miny), maxx: Math.max(a.maxx, b.maxx), maxy: Math.max(a.maxy, b.maxy) };
     const w = bb.maxx - bb.minx, h = bb.maxy - bb.miny; const s = Math.min(r.width / (w * 1.08), r.height / (h * 1.08));
     cmp.v = { s, x: bb.minx - (r.width / s - w) / 2, y: bb.miny - (r.height / s - h) / 2 };
@@ -1446,7 +1550,7 @@ async function openPrintDlg(isCmp) {
   let v = null;
   const ok = await dlg({ title: isCmp ? '比較を印刷・PDF保存' : '印刷・PDF保存', html:
     '<div class="row2"><div><label>用紙</label><select id="prPaper"><option value="A3 landscape">A3 横</option><option value="A4 landscape">A4 横</option><option value="A3 portrait">A3 縦</option><option value="A4 portrait">A4 縦</option></select></div>' +
-    '<div><label>範囲</label><select id="prRange"><option value="all">全体（図面＋設備）</option><option value="view">いま画面に見えている範囲</option></select></div></div>' +
+    '<div><label>範囲</label><select id="prRange"' + (isCmp ? ' disabled' : '') + '><option value="all">全体（すべての工場）</option><option value="view">いま画面に見えている範囲</option>' + (st.plan ? sheetsOf(st.plan.data).map(sh => '<option value="sh:' + esc(sh.zid) + '">' + esc(sheetName(sh)) + ' だけ</option>').join('') : '') + '</select></div></div>' +
     '<label><input type="checkbox" id="prList" checked> 設備の一覧表を付ける（2ページ目）</label>' +
     '<label><input type="checkbox" id="prClear"> 選択中の設備の周囲の距離も載せる</label>' +
     '<div class="note" style="margin-top:6px">次の画面で「送信先」を「PDFに保存」にするとPDFになります。図面がうすい場合は、ツールバーの「図面の濃さ」を上げてから印刷してください。</div>',
@@ -1469,7 +1573,7 @@ function buildPrint(v, isCmp) {
   const today = new Date().toLocaleDateString('ja-JP');
   const svgFor = (p, df, side, b, wmm, hmm) => {
     const w = b.maxx - b.minx, h = b.maxy - b.miny; const s = Math.min(wmm / w, hmm / h);
-    let inner = df ? planSvg(p, df, side, s * 3.78) : (shapeDefs(usedShapeIds(p.data.items)) + zumenSvg(p.zumen_id, $('rOpa').value / 100) + p.data.items.map(it => itemSvg(it, { bad: bad.has(it.id) })).join('') + (p.data.dims || []).map(d => dimSvg(d, s * 3.78, false)).join('') + (p.data.texts || []).map(t => textSvg(t)).join(''));
+    let inner = df ? planSvg(p, df, side, s * 3.78, 'p' + side) : (shapeDefs(usedShapeIds(p.data.items)) + sheetsSvg(sheetsOf(p.data), $('rOpa').value / 100, 'pp') + sheetTitles(sheetsOf(p.data), w / 70) + p.data.items.map(it => itemSvg(it, { bad: bad.has(it.id) })).join('') + (p.data.dims || []).map(d => dimSvg(d, s * 3.78, false)).join('') + (p.data.texts || []).map(t => textSvg(t)).join(''));
     if (!df && v.clear) { const it = selItem(); if (it) Object.values(clearances(it)).forEach(d => { if (d && d.g < 20000) inner += dimSvg(d, s * 3.78, false).replace(/#b91c1c/g, '#0369a1'); }); }
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + b.minx + ' ' + b.miny + ' ' + w + ' ' + h + '" style="width:' + (w * s) + 'mm;height:' + (h * s) + 'mm">' + inner + scaleBar(b) + '</svg>';
   };
@@ -1485,17 +1589,19 @@ function buildPrint(v, isCmp) {
       '<div class="pf">' + $('cmpDiff').innerHTML + '<br>枠の色: 橙＝移動・変更　緑＝右だけ　赤＝左だけ</div>';
   } else {
     const p = { name: st.plan.name, zumen_id: st.plan.zumen_id, data: st.plan.data };
-    let b;
+    let b; const one = v.range.indexOf('sh:') === 0 ? sheetsOf(p.data).find(x => 'sh:' + x.zid === v.range) : null;
     if (v.range === 'view') { const sz = svgSize(); b = { minx: st.view.x, miny: st.view.y, maxx: st.view.x + sz.w / st.view.s, maxy: st.view.y + sz.h / st.view.s }; }
-    else b = pad(contentBounds(p.data, p.zumen_id));
-    const z = curZumen();
-    html = '<div class="ph"><b>' + esc(st.plan.name) + '</b><span>図面: ' + esc(z ? z.name : 'なし') + '　' + today + '　作成: ' + esc(S.name) + '　株式会社石川プレート（社外秘）</span></div>' +
+    else if (one) { const r = shRect(one); b = pad({ minx: r.x, miny: r.y, maxx: r.x + r.w, maxy: r.y + r.h }); }
+    else b = pad(contentBounds(p.data));
+    const inB = i => i.x >= b.minx && i.x <= b.maxx && i.y >= b.miny && i.y <= b.maxy;
+    html = '<div class="ph"><b>' + esc(st.plan.name) + (one ? '　' + esc(sheetName(one)) : '') + '</b><span>' + today + '　作成: ' + esc(S.name) + '　株式会社石川プレート（社外秘）</span></div>' +
       svgFor(p, null, null, b, pw, ph - (st.plan.memo ? 24 : 16)) +
       '<div class="pf">' + (st.plan.memo ? 'メモ: ' + esc(st.plan.memo) + '<br>' : '') + '寸法はmm。' + (bad.size ? '赤枠＝他の設備と重なっている設備（' + bad.size + '件）。' : '') + (st.dirty ? '※未保存の内容を含みます。' : '') + '</div>';
     if (v.list) {
-      const g = {}; st.plan.data.items.forEach(i => { if (i.kind === 'zone') return; const k = i.name + '|' + r1(i.w) + '×' + r1(i.d); g[k] = g[k] || { name: i.name, size: r1(i.w) + '×' + r1(i.d), n: 0, kind: i.kind }; g[k].n++; });
-      html += '<div class="pbreak"></div><div class="ph"><b>' + esc(st.plan.name) + '　設備一覧</b><span>' + today + '</span></div><table><tr><th>No</th><th>名前</th><th>種類</th><th>幅×奥行き(mm)</th><th>台数</th></tr>' +
-        Object.values(g).map((x, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(x.name) + '</td><td>' + (x.kind === 'wall' ? '壁・柱' : '設備') + '</td><td>' + x.size + '</td><td style="text-align:right">' + x.n + '</td></tr>').join('') + '</table>';
+      const g = {}; st.plan.data.items.forEach(i => { if (i.kind === 'zone' || (v.range !== 'all' && !inB(i))) return; const f = sheetName(sheetAt(i.x, i.y)); const k = f + '|' + i.name + '|' + r1(i.w) + '×' + r1(i.d); g[k] = g[k] || { f, name: i.name, size: r1(i.w) + '×' + r1(i.d), n: 0, kind: i.kind }; g[k].n++; });
+      const rows = Object.values(g).sort((a, c) => a.f < c.f ? -1 : a.f > c.f ? 1 : 0);
+      html += '<div class="pbreak"></div><div class="ph"><b>' + esc(st.plan.name) + '　設備一覧</b><span>' + today + '</span></div><table><tr><th>No</th><th>工場</th><th>名前</th><th>種類</th><th>幅×奥行き(mm)</th><th>台数</th></tr>' +
+        rows.map((x, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(x.f) + '</td><td>' + esc(x.name) + '</td><td>' + (x.kind === 'wall' ? '壁・柱' : '設備') + '</td><td>' + x.size + '</td><td style="text-align:right">' + x.n + '</td></tr>').join('') + '</table>';
     }
   }
   $('printArea').innerHTML = html;
