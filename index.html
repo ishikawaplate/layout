@@ -481,6 +481,7 @@ function openZumenDlg() {
   const list = D.zumens.map(z => '<tr><td>' + esc(z.name) + '</td><td>' + (z.mm_per_px ? '設定済み（' + fmtMM(z.px_w * z.mm_per_px) + ' × ' + fmtMM(z.px_h * z.mm_per_px) + '）' : '<span style="color:var(--red)">未設定</span>') +
     '</td><td>' + esc(z.created_by) + '</td><td style="white-space:nowrap"><button type="button" class="ghost sm" data-use="' + esc(z.zumen_id) + '">この案に敷く</button> <button type="button" class="ghost sm" data-cal="' + esc(z.zumen_id) + '">縮尺合わせ</button> <button type="button" class="ghost sm" data-ren="' + esc(z.zumen_id) + '">名前</button> <button type="button" class="danger sm" data-del="' + esc(z.zumen_id) + '">削除</button></td></tr>').join('');
   dlg({ title: '図面の管理', wide: true, html:
+    '<div class="note" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 10px;margin-bottom:8px">図面の読み込み・縮尺合わせ・名前の変更・削除は<b>管理者だけ</b>ができます。図面の描き直しは <a href="admin.html" target="_blank">図面の編集（管理者用）</a> から行います。</div>' +
     (D.zumens.length ? '<table class="t"><tr><th>図面</th><th>縮尺（全体の大きさ）</th><th>登録</th><th></th></tr>' + list + '</table>' : '<p class="note">まだ図面がありません。</p>') +
     '<h2 style="margin-top:18px">図面を読み込む（PDF・画像）</h2>' +
     '<div class="note">図面はGoogleドライブに<b>共有なし</b>で保存され、ログインした人だけが見られます。読み込んだあと「縮尺合わせ」で、図面上の2点と実際の長さを指定します。</div>' +
