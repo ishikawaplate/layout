@@ -165,6 +165,7 @@ table.t td button{white-space:nowrap}
     <label class="lbl" style="margin:0"><input type="checkbox" id="cSnap" checked> 吸着</label>
     <input type="number" id="nSnap" value="100" min="1" step="10" title="移動の刻み(mm)"><span class="lbl">mm刻み</span>
     <label class="lbl" style="margin:0"><input type="checkbox" id="cClear" checked> 周囲の距離</label>
+    <label class="lbl" style="margin:0" title="新しいレイアウトの案で、まだ移していない旧の設備を薄い点線で表示"><input type="checkbox" id="cGhost" checked> 旧の設備</label>
     <span class="sep"></span>
     <span class="lbl">図面の濃さ</span><input type="range" id="rOpa" min="0" max="100" value="60">
     <span class="sep"></span>
@@ -183,12 +184,15 @@ table.t td button{white-space:nowrap}
       <div class="eq" data-generic="wall"><span class="sw" style="background:#6b7280"></span><span class="nm">壁・柱</span><span class="sz">距離計算に含む</span></div>
       <div class="eq" data-generic="zone"><span class="sw" style="background:transparent;border:1px dashed #7c3aed"></span><span class="nm">区画・通路（点線）</span><span class="sz">重なりOK</span></div>
       <div class="eq" data-generic="eq"><span class="sw" style="background:#a78bfa"></span><span class="nm">マスタにない設備</span><span class="sz">大きさは後で</span></div>
+      <div id="ghBox" class="hidden"><h3>旧から移す設備 <span class="note" id="ghCount"></span></h3>
+      <div class="note" style="margin-bottom:4px">薄い点線が旧の設備です。ドラッグで新しい場所へ（同じ位置のままならダブルクリック）。クリックで場所を表示。</div>
+      <div id="ghList"></div></div>
       <h3>この案の配置 <span class="note" id="itemCount"></span></h3>
       <div id="itemList"></div>
     </aside>
     <div id="stage">
       <svg id="svg" xmlns="http://www.w3.org/2000/svg">
-        <g id="gZumen"></g><g id="gGrid"></g><g id="gItems"></g><g id="gAnn"></g><g id="gLab"></g><g id="gOver"></g>
+        <g id="gZumen"></g><g id="gGrid"></g><g id="gGhost"></g><g id="gItems"></g><g id="gAnn"></g><g id="gLab"></g><g id="gOver"></g>
       </svg>
       <div id="ftabs"></div>
       <div id="zload" class="hidden"></div>
@@ -239,6 +243,8 @@ const PALETTE = ['#a78bfa','#60a5fa','#34d399','#fbbf24','#f87171','#f472b6','#2
 const S = {
   get token() { try { return sessionStorage.getItem('layoutToken') || ''; } catch (e) { return ''; } },
   set token(v) { try { v ? sessionStorage.setItem('layoutToken', v) : sessionStorage.removeItem('layoutToken'); } catch (e) {} },
+  get admin() { try { return sessionStorage.getItem('zuAdmKey') || ''; } catch (e) { return ''; } },
+  set admin(v) { try { v ? sessionStorage.setItem('zuAdmKey', v) : sessionStorage.removeItem('zuAdmKey'); } catch (e) {} },
   get name() { try { return localStorage.getItem('layoutName') || ''; } catch (e) { return ''; } },
   set name(v) { try { localStorage.setItem('layoutName', v); } catch (e) {} }
 };
@@ -246,8 +252,9 @@ async function api(body, timeoutMs) {
   const ctl = new AbortController();
   const tm = setTimeout(() => ctl.abort(), timeoutMs || 90000);
   try {
-    const r = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({ token: S.token, by: S.name }, body)), signal: ctl.signal });
+    const r = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({ token: S.token, by: S.name, admin: S.admin }, body)), signal: ctl.signal });
     const j = await r.json();
+    if (j && j.needAdmin && S.admin) { S.admin = ''; st._tabKey = null; }
     if (j && j.expired) { S.token = ''; showLogin(j.error); throw new Error(j.error); }
     return j;
   } catch (e) {
@@ -426,8 +433,8 @@ $('bNewPlan').onclick = async () => {
   let v = null;
   const ok = await dlg({ title: '新しい案', html:
     '<label>案の名前</label><input type="text" id="npName" value="案' + (D.plans.length + 1) + '">' +
-    '<label>中身</label><select id="npFrom">' + D.plans.map(p => '<option value="' + esc(p.plan_id) + '"' + (st.plan && st.plan.plan_id === p.plan_id ? ' selected' : '') + '>「' + esc(p.name) + '」をコピー</option>').join('') + '<option value=""' + (st.plan && st.plan.plan_id ? '' : ' selected') + '>空の案（工場の図面だけ）</option></select>' +
-    '<div class="note" style="margin-top:6px">ふつうは<b>現状の案をコピー</b>して、設備をドラッグで動かしていきます。コピーした案は「案を比較」で元の案との違い（移動した設備など）が分かります。</div>' +
+    '<label>中身</label><select id="npFrom">' + D.plans.map(p => '<option value="' + esc(p.plan_id) + '"' + (!genjoPlan() && st.plan && st.plan.plan_id === p.plan_id ? ' selected' : '') + '>「' + esc(p.name) + '」をコピー</option>').join('') + '<option value=""' + (genjoPlan() || !(st.plan && st.plan.plan_id) ? ' selected' : '') + '>' + (genjoPlan() ? '新しいレイアウト（空。旧の設備を薄く表示して移していく）' : '空の案（工場の図面だけ）') + '</option></select>' +
+    '<div class="note" style="margin-top:6px">ふつうは<b>新しいレイアウト（空）</b>を作り、薄く表示される旧の設備をドラッグして移していきます。案をコピーして作ることもできます。コピーした案は「案を比較」で元の案との違い（移動した設備など）が分かります。</div>' +
     '<div id="npZbox"><label>並べる工場（空の案のとき）</label>' + D.zumens.map(z => '<label style="display:flex;gap:6px;align-items:center;color:var(--text);font-size:13px;margin:2px 0"><input type="checkbox" class="npz" value="' + esc(z.zumen_id) + '" checked style="width:auto">' + esc(shortName(z.name)) + '</label>').join('') + '</div>',
     onOpen: ov => { const f = () => { ov.querySelector('#npZbox').style.display = ov.querySelector('#npFrom').value || genjoPlan() ? 'none' : ''; }; ov.querySelector('#npFrom').onchange = f; f(); },
     buttons: [{ label: 'キャンセル', value: false }, { label: '作る', value: true, primary: true, check: ov => { v = { name: ov.querySelector('#npName').value.trim() || '無題の案', zids: [...ov.querySelectorAll('.npz:checked')].map(i => i.value), from: ov.querySelector('#npFrom').value }; return true; } }] });
@@ -485,6 +492,7 @@ function mergeData(base, mine, theirs) {
 }
 async function savePlan(asNew, force) {
   if (!st.plan) return;
+  if (!asNew && st.plan.data.kind === 'genjo' && !S.admin) { if (!(await adminLoginDlg())) { toast('旧レイアウトは管理者だけが保存できます', 5000); return; } }
   loading(true, '保存中…');
   try {
     let merged = 0, who = '';
@@ -659,6 +667,7 @@ async function newAllPlan(name, zids, kind) {
 $('bZumen').onclick = openSheetDlg;
 async function openSheetDlg() {
   if (!st.plan) return;
+  if (roBlock()) return;
   if (masterSheets()) {
     const g = genjoPlan();
     const r = await dlg({ title: '工場の図面', html: '<p>並べる工場とその位置は<b>全員共通</b>です（「' + esc(g.name) + '」が持っています）。</p><p class="note">工場を追加・外す・動かすときは、「' + esc(g.name) + '」を開いて行ってください。新しい案は自動でその位置に合わせます（中の設備も工場と一緒に動きます）。</p>',
@@ -706,6 +715,7 @@ function renderEqList() {
 $('eqSearch').oninput = renderEqList;
 $('left').addEventListener('click', e => {
   const el = e.target.closest('.eq'); if (!el || !st.plan) return;
+  if (roBlock()) return;
   const c = viewCenter();
   let it;
   if (el.dataset.eq) {
@@ -1247,13 +1257,14 @@ function renderTabs() {
   const shs = tabSheets(); const sz = svgSize(); const c = viewCenter();
   const cur = sheetAt(c.x, c.y); const r = cur && shRect(cur);
   const onZ = r && sz.w / st.view.s < r.w * 2.2 && sz.h / st.view.s < r.h * 3 ? cur.zid : '';
-  const key = shs.map(x => x.zid + sheetName(x)).join() + '|' + onZ + '|' + isGenjoCur();
+  const key = shs.map(x => x.zid + sheetName(x)).join() + '|' + onZ + '|' + isGenjoCur() + '|' + !!S.admin;
   if (key === st._tabKey) return; st._tabKey = key;
-  $('ftabs').innerHTML = (isGenjoCur() ? '<span style="pointer-events:auto;background:#7c3aed;color:#fff;border-radius:16px;padding:3px 11px;font-size:12px;font-weight:bold" title="全員共通の現状（旧）レイアウトを開いています。ここで動かした設備・工場は全員の旧レイアウトが変わります">★ 旧（全員共通）を編集中</span>' : '') + (shs.length ? '<button data-ft="" title="すべての工場を表示（0キー）"' + (onZ ? '' : ' class="on"') + '>全体</button>' : '') +
+  $('ftabs').innerHTML = (isGenjoCur() ? (S.admin ? '<span style="pointer-events:auto;background:#7c3aed;color:#fff;border-radius:16px;padding:3px 11px;font-size:12px;font-weight:bold" title="全員共通の現状（旧）レイアウトを管理者として編集しています">★ 旧（全員共通）を編集中・管理者</span>'
+      : '<span style="pointer-events:auto;background:#6b7280;color:#fff;border-radius:16px;padding:3px 11px;font-size:12px;font-weight:bold" title="旧レイアウトは管理者だけが変更できます">★ 旧（全員共通）・見るだけ</span><button data-ft="!adm" title="管理者パスコードで旧レイアウトを編集">管理者として編集</button>') : '') + (shs.length ? '<button data-ft="" title="すべての工場を表示（0キー）"' + (onZ ? '' : ' class="on"') + '>全体</button>' : '') +
     shs.map((x, i) => '<button data-ft="' + esc(x.zid) + '" title="' + (i < 9 ? (i + 1) + 'キー' : '') + '"' + (onZ === x.zid ? ' class="on"' : '') + '>' + esc(sheetName(x)) + '</button>').join('') +
     (shs.length ? '' : '<button data-ft="?">＋ 工場の図面を並べる</button>');
 }
-$('ftabs').addEventListener('click', e => { const b = e.target.closest('[data-ft]'); if (!b) return; if (b.dataset.ft === '?') openSheetDlg(); else if (b.dataset.ft) fitSheet(b.dataset.ft); else fitView(true); });
+$('ftabs').addEventListener('click', e => { const b = e.target.closest('[data-ft]'); if (!b) return; if (b.dataset.ft === '!adm') adminLoginDlg(); else if (b.dataset.ft === '?') openSheetDlg(); else if (b.dataset.ft) fitSheet(b.dataset.ft); else fitView(true); });
 function renderGrid() {
   if (!$('cGrid').checked) { $('gGrid').innerHTML = ''; return; }
   const sz = svgSize(), v = st.view; const x2 = v.x + sz.w / v.s, y2 = v.y + sz.h / v.s;
@@ -1271,7 +1282,60 @@ function renderZumen() {
   $('gZumen').innerHTML = sheetsSvg(shs, $('rOpa').value / 100, 'm');
 }
 let bad = new Set();
+// 旧レイアウトは管理者だけが変更できる（ほかの人は見るだけ）
+const roGenjo = () => !!(st.plan && st.plan.data.kind === 'genjo' && !S.admin);
+function roBlock() { if (!roGenjo()) return false; toast('旧レイアウトは管理者だけが変更できます。新しいレイアウトは「＋新しい案」で作り、旧の設備を移してください', 6000); return true; }
+async function adminLoginDlg() {
+  let pass = null;
+  const ok = await dlg({ title: '管理者として編集', html: '<p class="note">旧レイアウト（現状）と工場の図面は管理者だけが変更できます。</p><label>管理者パスコード</label><input type="password" id="admPass" autocomplete="current-password">',
+    onOpen: (ov, close) => { const i = ov.querySelector('#admPass'); i.addEventListener('keydown', e => { if (e.key === 'Enter') { pass = i.value; close(true); } }); },
+    buttons: [{ label: 'キャンセル', value: false }, { label: '入る', value: true, primary: true, check: ov => { pass = ov.querySelector('#admPass').value; return true; } }] });
+  if (!ok || !pass) return false;
+  loading(true, '確認中…');
+  try {
+    const r = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'adminLogin', pass }) }).then(x => x.json());
+    if (!r.ok) { toast(r.error || '入れませんでした', 6000); return false; }
+    S.admin = r.admin; st._tabKey = null; renderAll(); toast('管理者として編集できます（3時間で切れます）'); return true;
+  } catch (e) { toast(String(e.message || e), 6000); return false; } finally { loading(false); }
+}
+// 新しいレイアウトの案で、まだ移していない旧の設備
+function ghostItems() {
+  const g = genjoPlan(); if (!g || !st.plan || isGenjoCur() || !$('cGhost').checked) return [];
+  const have = new Set(st.plan.data.items.map(i => i.id));
+  return (normData(g.data, g.zumen_id).items || []).filter(i => i.kind === 'eq' && !have.has(i.id));
+}
+function ghostSvg(it, hl) {
+  const fs = Math.max(60, Math.min(it.w, it.d) * 0.16), lab = Math.min(fs, it.w / Math.max(2, String(it.name).length) * 1.6);
+  const r = ((it.rot || 0) % 360 + 360) % 360, flip = r > 90 && r <= 270 ? 'rotate(180)' : '';
+  return '<g data-ghost="' + esc(it.id) + '" transform="translate(' + it.x + ',' + it.y + ') rotate(' + (it.rot || 0) + ')" style="cursor:grab" opacity="' + (hl ? 0.9 : 0.5) + '">' +
+    '<rect x="' + (-it.w / 2) + '" y="' + (-it.d / 2) + '" width="' + it.w + '" height="' + it.d + '" fill="#9ca3af" fill-opacity=".12" stroke="' + (hl ? '#f59e0b' : '#6b7280') + '" stroke-width="' + (hl ? 3 : 1.5) + '" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>' +
+    '<g transform="' + flip + '"><text text-anchor="middle" font-size="' + lab + '" y="' + (lab * 0.35) + '" fill="#4b5563" style="pointer-events:none">' + esc(it.name) + '</text></g></g>';
+}
+function renderGhosts() {
+  const gs = ghostItems();
+  $('gGhost').innerHTML = gs.map(it => ghostSvg(it, st.ghostHl === it.id)).join('');
+  const show = !!genjoPlan() && !isGenjoCur();
+  $('ghBox').classList.toggle('hidden', !show);
+  if (!show) return;
+  $('ghCount').textContent = '残り ' + gs.length + '台';
+  const g = new Map(); gs.forEach(it => { const k = sheetName(sheetAt(it.x, it.y)); if (!g.has(k)) g.set(k, []); g.get(k).push(it); });
+  $('ghList').innerHTML = gs.length ? [...g].map(([k, a]) => '<div class="grp" style="cursor:default"><span>' + esc(k) + '</span><span>' + a.length + '台</span></div>' +
+    a.map(it => '<div class="it gh" data-gh="' + esc(it.id) + '" style="color:#4b5563"><span>' + esc(it.name) + '</span><span>' + r1(it.w) + '×' + r1(it.d) + '</span></div>').join('')).join('')
+    : '<div class="note" style="color:var(--ok)">' + ($('cGhost').checked ? '旧の設備はすべて移しました' : '（「旧の設備」の表示がオフです）') + '</div>';
+}
+$('ghList').addEventListener('click', e => {
+  const el = e.target.closest('[data-gh]'); if (!el) return;
+  const it = ghostItems().find(x => x.id === el.dataset.gh); if (!it) return;
+  st.ghostHl = it.id; const a = aabb(it), m = 8000; fitBounds({ minx: a.minx - m, miny: a.miny - m, maxx: a.maxx + m, maxy: a.maxy + m }, true); renderGhosts();
+});
+$('cGhost').onchange = () => renderItems();
+function placeGhost(gid, x, y) {
+  const g = ghostItems().find(i => i.id === gid); if (!g) return null;
+  const it = JSON.parse(JSON.stringify(g)); if (x != null) { it.x = x; it.y = y; }
+  st.plan.data.items.push(it); st.sel = { type: 'item', id: it.id }; return it;
+}
 function renderItems() {
+  renderGhosts();
   bad = badSet();
   $('gItems').innerHTML = shapeDefs(usedShapeIds(st.plan.data.items)) + st.plan.data.items.map(it => itemSvg(it, { data: true, bad: bad.has(it.id) })).join('');
 }
@@ -1322,10 +1386,10 @@ function renderProp() {
   const P = $('prop');
   const it = selItem();
   const shs = sheetsOf(st.plan.data);
-  const planInfo = '<h3>この案</h3>' + (st.plan.data.kind === 'genjo' ? '<div class="note" style="background:#f3eefb;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;margin-bottom:6px;color:var(--main-d)"><b>全員共通の現状（旧）レイアウト</b>です。工場の位置・並べる工場もここで決め、すべての案で共通になります。各工場の人が同じ案に設備を置いていきます。同時に保存しても、ほかの人の変更は消えずに自動で合わさります（最新を見るときは「再読込」）。新しいレイアウトは「＋新しい案」でこれをコピーして作ります。</div>' : '') + '<div class="note"><b>' + esc(st.plan.name) + '</b><br>工場: ' + (shs.length ? shs.map(x => esc(sheetName(x))).join('、') : 'なし（「工場の図面」で追加）') +
+  const planInfo = '<h3>この案</h3>' + (st.plan.data.kind === 'genjo' ? '<div class="note" style="background:#f3eefb;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;margin-bottom:6px;color:var(--main-d)"><b>全員共通の現状（旧）レイアウト</b>です。工場の位置・並べる工場・旧の設備の位置はここで決まり、すべての案で共通です。' + (S.admin ? '管理者として編集できます。' : '<b>変更は管理者だけ</b>ができます（見るだけ）。 <button class="ghost sm" data-a="adm">管理者として編集</button>') + '<br>新しいレイアウトは「＋新しい案」で作り、旧の設備（薄い点線）をドラッグして移していきます。</div>' : '') + '<div class="note"><b>' + esc(st.plan.name) + '</b><br>工場: ' + (shs.length ? shs.map(x => esc(sheetName(x))).join('、') : 'なし（「工場の図面」で追加）') +
     (st.plan.plan_id ? '<br>版 ' + st.plan.version + '・' + esc((D.plans.find(p => p.plan_id === st.plan.plan_id) || {}).updated_by || '') : '<br><span style="color:#b45309">まだ保存していません</span>') +
     (st.plan.memo ? '<br>メモ: ' + esc(st.plan.memo) : '') + '</div>';
-  const help = '<h3>操作</h3><div class="note">・上の工場ボタン（数字キー 1〜）でその工場へ、「全体」（0キー）で全工場<br>・紫の名札：クリックで拡大、ドラッグで工場ごと移動<br>・設備は工場をまたいでそのままドラッグできます（画面の端に持っていくと自動で動きます。ホイールで縮小しながらでもOK）<br>・何もない所をダブルクリックでその工場を拡大<br>・ドラッグで移動、○をドラッグで回転（Shiftで自由角度）<br>・矢印キーで少しずつ移動（Shiftで大きく）<br>・R：90°回転　Delete：削除　Ctrl+D：複製<br>・ホイールで拡大縮小、何もない所をドラッグで画面移動<br>・赤枠は他の設備と重なっているか、吹抜（赤いバツの範囲）の上です<br>・選択すると上下左右の空き（通路幅）を表示（90cm未満は赤）</div>';
+  const help = '<h3>操作</h3><div class="note">・上の工場ボタン（数字キー 1〜）でその工場へ、「全体」（0キー）で全工場<br>・紫の名札：クリックで拡大、ドラッグで工場ごと移動<br>・設備は工場をまたいでそのままドラッグできます（画面の端に持っていくと自動で動きます。ホイールで縮小しながらでもOK）<br>・何もない所をダブルクリックでその工場を拡大<br>・新しい案では、薄い点線＝まだ移していない旧の設備。ドラッグで新しい場所へ（ダブルクリックで同じ位置に置く）。左の「旧から移す設備」に残りの台数<br>・ドラッグで移動、○をドラッグで回転（Shiftで自由角度）<br>・矢印キーで少しずつ移動（Shiftで大きく）<br>・R：90°回転　Delete：削除　Ctrl+D：複製<br>・ホイールで拡大縮小、何もない所をドラッグで画面移動<br>・赤枠は他の設備と重なっているか、吹抜（赤いバツの範囲）の上です<br>・選択すると上下左右の空き（通路幅）を表示（90cm未満は赤）</div>';
   if (it) {
     const m = it.eq_id && D.equipments.find(e => e.eq_id === it.eq_id);
     P.innerHTML = '<h3>選択中の' + (it.kind === 'wall' ? '壁・柱' : it.kind === 'zone' ? '区画' : '設備') + '</h3>' +
@@ -1348,6 +1412,7 @@ function renderProp() {
 }
 $('prop').addEventListener('change', e => {
   const el = e.target;
+  if (roBlock()) { renderProp(); return; }
   if (el.dataset.p) {
     const it = selItem(); if (!it) return; const k = el.dataset.p;
     let v = el.value;
@@ -1359,7 +1424,7 @@ $('prop').addEventListener('change', e => {
     pushUndo(); t[el.dataset.t] = el.dataset.t === 'size' ? Math.max(50, Number(el.value) || 500) : el.value; renderAnn();
   }
 });
-$('prop').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; ({ rot90: () => rotateSel(90), dup: dupSel, del: delSel })[b.dataset.a](); });
+$('prop').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'adm') { adminLoginDlg(); return; } if (roBlock()) return; ({ rot90: () => rotateSel(90), dup: dupSel, del: delSel })[b.dataset.a](); });
 function rotateSel(deg) { const it = selItem(); if (!it) return; pushUndo(); it.rot = (((it.rot || 0) + deg) % 360 + 360) % 360; renderItems(); renderOver(); renderProp(); }
 function dupSel() {
   const it = selItem(); if (!it) return; pushUndo();
@@ -1413,19 +1478,33 @@ svg.addEventListener('pointerdown', e => {
     if (st.temp && st.temp.wait) { finishLine(); return; }
     st.temp = { x1: p.x, y1: p.y, x2: p.x, y2: p.y }; drag = { type: 'line', sx: e.clientX, sy: e.clientY }; renderOver(); return;
   }
+  if ((st.tool === 'text' || st.tool === 'dim') && roBlock()) return;
   if (st.tool === 'text') {
     promptDlg('文字を書き込む', '内容', '').then(v => { if (!v || !v.trim()) return; pushUndo(); const t = { id: uid(), x: w.x, y: w.y, text: v.trim(), size: Math.round(14 / st.view.s / 50) * 50 || 300, color: '#1e3a8a' }; st.plan.data.texts.push(t); st.sel = { type: 'text', id: t.id }; setTool('select'); renderAll(); });
     return;
   }
   const tg = e.target;
-  if (tg.closest('[data-rot]')) { const it = selItem(); pushUndo(); drag = { type: 'rot', it }; return; }
+  if (tg.closest('[data-rot]')) { if (roBlock()) return; const it = selItem(); pushUndo(); drag = { type: 'rot', it }; return; }
+  const gh = tg.closest('[data-ghost]');
+  if (gh) {
+    const g = ghostItems().find(x => x.id === gh.dataset.ghost);
+    if (g) {
+      const now = Date.now();
+      if (st._ghClick && st._ghClick.id === g.id && now - st._ghClick.t < 450) { // ダブルクリック → 同じ位置に置く
+        st._ghClick = null; pushUndo(); placeGhost(g.id); st.ghostHl = null; hint(''); renderAll(); toast('「' + g.name + '」を旧と同じ位置に置きました'); return;
+      }
+      st._ghClick = { id: g.id, t: now };
+      drag = { type: 'ghost', g, w0: w, sx: e.clientX, sy: e.clientY }; return;
+    }
+  }
   const sl = tg.closest('[data-shlab]');
   if (sl) { const sh = sheetsOf(st.plan.data).find(x => x.zid === sl.dataset.shlab); if (sh) { drag = { type: 'sheet', fixed: !!masterSheets(), sh, w0: w, x0: sh.x, y0: sh.y, mem: sheetMembers(sh), moved: false, snap0: JSON.stringify(st.plan.data), sx: e.clientX, sy: e.clientY }; return; } }
   const ig = tg.closest('[data-id]'), dg = tg.closest('[data-dim]'), tt = tg.closest('[data-text]');
-  if (tt) { st.sel = { type: 'text', id: tt.dataset.text }; const t = st.plan.data.texts.find(x => x.id === st.sel.id); drag = { type: 'text', t, ox: w.x - t.x, oy: w.y - t.y, moved: false }; renderAnn(); renderProp(); renderLists(); renderOver(); return; }
+  if (tt) { st.sel = { type: 'text', id: tt.dataset.text }; const t = st.plan.data.texts.find(x => x.id === st.sel.id); drag = roGenjo() ? null : { type: 'text', t, ox: w.x - t.x, oy: w.y - t.y, moved: false }; renderAnn(); renderProp(); renderLists(); renderOver(); return; }
   if (dg) { st.sel = { type: 'dim', id: dg.dataset.dim }; renderAnn(); renderProp(); renderLists(); renderOver(); return; }
   if (ig) {
     st.sel = { type: 'item', id: ig.dataset.id }; const it = selItem();
+    if (roGenjo()) { renderOver(); renderProp(); renderLists(); return; }
     drag = { type: 'move', it, ox: w.x - it.x, oy: w.y - it.y, x0: it.x, y0: it.y, moved: false, snap0: JSON.stringify(st.plan.data) };
     renderOver(); renderProp(); renderLists(); return;
   }
@@ -1445,6 +1524,14 @@ function onMove(e) {
   if (drag.type === 'pan') { st.view.x = drag.vx - (e.clientX - drag.sx) / st.view.s; st.view.y = drag.vy - (e.clientY - drag.sy) / st.view.s; applyView(); return; }
   if (drag.type === 'line') { const p = snapPoint(w, e.shiftKey ? { x: st.temp.x1, y: st.temp.y1 } : null); st.temp.x2 = p.x; st.temp.y2 = p.y; renderOver(); return; }
   if (drag.type === 'text') { if (!drag.moved) { pushUndo(); drag.moved = true; } drag.t.x = w.x - drag.ox; drag.t.y = w.y - drag.oy; renderAnn(); return; }
+  if (drag.type === 'ghost') {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+    const snap0 = JSON.stringify(st.plan.data); const g = drag.g;
+    const it = placeGhost(g.id); if (!it) { drag = null; return; }
+    st.undo.push(snap0); st.redo = []; setDirty(true); st.ghostHl = null;
+    drag = { type: 'move', it, ox: drag.w0.x - it.x, oy: drag.w0.y - it.y, x0: it.x, y0: it.y, moved: true };
+    renderLists(); renderProp();
+  }
   if (drag.type === 'sheet') {
     if (drag.fixed) { if (!drag.warned && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 4) { drag.warned = true; toast('工場の位置は全員共通です。動かすときは「現状レイアウト（旧）」を開いて行ってください', 6000); } return; }
     if (!drag.moved) { if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return; st.undo.push(drag.snap0); st.redo = []; setDirty(true); drag.moved = true; }
@@ -1497,6 +1584,12 @@ svg.addEventListener('pointermove', e => {
   }, 30);
 });
 svg.addEventListener('dblclick', e => {
+  // 旧の設備（点線）をダブルクリック → 同じ位置に置く（クリックで描き直されるので、位置で探す）
+  if (st.plan && st.tool === 'select' && !e.target.closest('[data-id]')) {
+    const w0 = toWorld(e.clientX, e.clientY);
+    const g = ghostItems().find(it => { const a = aabb(it); return w0.x >= a.minx && w0.x <= a.maxx && w0.y >= a.miny && w0.y <= a.maxy; });
+    if (g) { pushUndo(); placeGhost(g.id); st.ghostHl = null; hint(''); renderAll(); toast('「' + g.name + '」を旧と同じ位置に置きました'); return; }
+  }
   if (!st.plan || st.tool !== 'select' || e.target.closest('[data-id],[data-dim],[data-text],[data-shlab]')) return;
   const w = toWorld(e.clientX, e.clientY); const sh = sheetAt(w.x, w.y); if (sh) fitSheet(sh.zid);
 });
@@ -1505,6 +1598,7 @@ function endPtr(e) {
   if (edgeT) { clearInterval(edgeT); edgeT = null; }
   if (!drag) return;
   const d = drag; drag = null;
+  if (d.type === 'ghost') { hint('旧の設備「' + esc(d.g.name) + '」: ドラッグで新しい場所へ。同じ位置のまま置くときはダブルクリック'); return; }
   if (d.type === 'sheet') { if (!d.moved && !d.warned) fitSheet(d.sh.zid); else { st._zk = null; renderAll(); } return; }
   if (d.type === 'move' && st.tool === 'select') hint('');
   if (d.type === 'line') {
@@ -1537,11 +1631,11 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 's') { e.preventDefault(); savePlan(false); return; }
-  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'd') { e.preventDefault(); dupSel(); return; }
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'd') { e.preventDefault(); if (!roBlock()) dupSel(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === 'Escape') { st.calib = null; st.temp = null; setTool('select'); st.sel = null; renderAll(); return; }
-  if (k === 'Delete' || k === 'Backspace') { if (st.sel) { e.preventDefault(); delSel(); } return; }
-  if (k === 'r' || k === 'R') { rotateSel(e.shiftKey ? -90 : 90); return; }
+  if (k === 'Delete' || k === 'Backspace') { if (st.sel) { e.preventDefault(); if (!roBlock()) delSel(); } return; }
+  if (k === 'r' || k === 'R') { if (!roBlock()) rotateSel(e.shiftKey ? -90 : 90); return; }
   if (k === 'v' || k === 'V') return setTool('select');
   if (k === 'm' || k === 'M') return setTool('measure');
   if (k === 'd' || k === 'D') return setTool('dim');
@@ -1550,7 +1644,7 @@ document.addEventListener('keydown', e => {
   if (/^[0-9]$/.test(k) && st.plan) { const i = +k; if (!i) fitView(true); else { const sh = tabSheets()[i - 1]; if (sh) fitSheet(sh.zid); } return; }
   const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (mv) {
-    const it = selItem(); if (!it) return; e.preventDefault();
+    const it = selItem(); if (!it) return; e.preventDefault(); if (roBlock()) return;
     const step = e.shiftKey ? 1000 : (snapStep() || 10);
     if (!st._arrowT) pushUndo(); clearTimeout(st._arrowT); st._arrowT = setTimeout(() => { st._arrowT = null; renderProp(); }, 600);
     it.x += mv[0] * step; it.y += mv[1] * step; renderItems(); renderOver();
