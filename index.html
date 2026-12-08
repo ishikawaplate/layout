@@ -342,7 +342,10 @@ $('login').addEventListener('submit', async e => {
   if (!name) { $('lgErr').textContent = 'お名前を入力してください'; return; }
   $('lgGo').disabled = true; $('lgGo').textContent = '確認中…'; $('lgErr').textContent = '';
   try {
-    const j = await api({ action: 'login', pass: $('lgPass').value });
+    const pass = $('lgPass').value;
+    const viaHub = !pass && !!hubToken();
+    const j = viaHub ? await api({ action: 'hubLogin', hub: hubToken() }) : await api({ action: 'login', pass: pass });
+    if (!j.ok && viaHub) hubMode(false);
     if (!j.ok) { $('lgErr').textContent = j.error || '入れませんでした'; return; }
     S.token = j.token; S.name = name; $('lgPass').value = '';
     await startApp();
@@ -1880,11 +1883,30 @@ function buildPrint(v, isCmp) {
   $('printArea').innerHTML = html;
 }
 
+/* ================= プレハブの通行証（2026-12-09追加） ================= */
+// プレハブでログイン済みなら、その通行証で入る（名前だけ入れれば、パスコードは不要）
+function hubToken() { try { const t = sessionStorage.getItem('plateHubToken') || ''; return /^[0-9a-f-]{20,100}$/i.test(t) ? t : ''; } catch (e) { return ''; } }
+const HUB_NEED_NAME = 'プレハブでログイン済みです。お名前を入れて「入る」を押してください（パスコードは不要です）。';
+const HUB_EXPIRED = 'プレハブのログインの有効期限が切れました。パスコードを入力してください。';
+function hubMode(on) { const p = $('lgPass'); p.required = !on; p.placeholder = on ? 'プレハブでログイン済みのため不要' : ''; }
+async function hubEnter() {
+  try {
+    const j = await api({ action: 'hubLogin', hub: hubToken() });
+    if (!j.ok) return false;
+    S.token = j.token; await startApp(); return true;
+  } catch (e) { return false; }
+}
+
 /* ================= 起動 ================= */
 (async () => {
   if (GAS_URL.indexOf('https://') !== 0) { showLogin('設定中です（GASのURLが未設定）'); return; }
   if (S.token) {
     try { await startApp(); return; } catch (e) {}
+  }
+  if (hubToken()) {
+    if (S.name && await hubEnter()) return;
+    if (S.name) { showLogin(HUB_EXPIRED); return; }
+    showLogin(HUB_NEED_NAME); hubMode(true); return;
   }
   showLogin('');
 })();
