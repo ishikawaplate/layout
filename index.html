@@ -1298,7 +1298,7 @@ async function adminLoginDlg() {
   try {
     const r = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'adminLogin', pass }) }).then(x => x.json());
     if (!r.ok) { toast(r.error || '入れませんでした', 6000); return false; }
-    S.admin = r.admin; st._tabKey = null; renderAll(); toast('管理者として編集できます（3時間で切れます）'); return true;
+    S.admin = r.admin; st._tabKey = null; renderAll(); toast('管理者として編集できます（12時間で切れます）'); return true;
   } catch (e) { toast(String(e.message || e), 6000); return false; } finally { loading(false); }
 }
 // 新しいレイアウトの案で、まだ移していない旧の設備
