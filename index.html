@@ -241,10 +241,11 @@ const PALETTE = ['#a78bfa','#60a5fa','#34d399','#fbbf24','#f87171','#f472b6','#2
 
 /* ================= 通信 ================= */
 const S = {
-  get token() { try { return sessionStorage.getItem('layoutToken') || ''; } catch (e) { return ''; } },
-  set token(v) { try { v ? sessionStorage.setItem('layoutToken', v) : sessionStorage.removeItem('layoutToken'); } catch (e) {} },
-  get admin() { try { return sessionStorage.getItem('zuAdmKey') || ''; } catch (e) { return ''; } },
-  set admin(v) { try { v ? sessionStorage.setItem('zuAdmKey', v) : sessionStorage.removeItem('zuAdmKey'); } catch (e) {} },
+  // ログインはブラウザを閉じても残す（localStorage。期限はサーバー側：通常30日・管理者12時間。2026-12-25）
+  get token() { try { return localStorage.getItem('layoutToken') || sessionStorage.getItem('layoutToken') || ''; } catch (e) { return ''; } },
+  set token(v) { try { sessionStorage.removeItem('layoutToken'); v ? localStorage.setItem('layoutToken', v) : localStorage.removeItem('layoutToken'); } catch (e) {} },
+  get admin() { try { return localStorage.getItem('zuAdmKey') || sessionStorage.getItem('zuAdmKey') || ''; } catch (e) { return ''; } },
+  set admin(v) { try { sessionStorage.removeItem('zuAdmKey'); v ? localStorage.setItem('zuAdmKey', v) : localStorage.removeItem('zuAdmKey'); } catch (e) {} },
   get name() { try { return localStorage.getItem('layoutName') || ''; } catch (e) { return ''; } },
   set name(v) { try { localStorage.setItem('layoutName', v); } catch (e) {} }
 };
